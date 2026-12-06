@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { expectSiteNotFoundPage } from './fixtures/site-not-found';
 
 // Issue #398: どのルートにも一致しない URL も (site)/[...slug]/page.tsx で (site) レイアウトに
 // 取り込み、ヘッダー付きの日本語 404 を出す。Suspense 境界 (loading.tsx) を通らずに notFound() が
@@ -8,10 +9,7 @@ test.describe('未定義 URL の 404', () => {
     test(`${path} でヘッダー付きの日本語 404 が表示される`, async ({ page }) => {
       const response = await page.goto(path);
       expect(response?.status()).toBe(404);
-      await expect(page.getByTestId('not-found-page')).toBeVisible();
-      await expect(page.getByRole('heading', { name: 'ページが見つかりません' })).toBeVisible();
-      await expect(page.getByTestId('not-found-home-link')).toHaveAttribute('href', '/');
-      await expect(page.getByRole('link', { name: 'LGTMHub' })).toBeVisible();
+      await expectSiteNotFoundPage(page);
     });
   }
 });
