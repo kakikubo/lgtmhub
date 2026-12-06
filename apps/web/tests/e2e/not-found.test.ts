@@ -10,6 +10,7 @@ test.describe('未定義 URL の 404', () => {
       const response = await page.goto(path);
       expect(response?.status()).toBe(404);
       await expectSiteNotFoundPage(page);
+      await expect(page).toHaveTitle('ページが見つかりません | LGTMHub');
     });
   }
 });
