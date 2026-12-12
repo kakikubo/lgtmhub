@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { SEED_IMAGES, SEED_UPLOADER } from './fixtures/seed-images';
+import { expectSiteNotFoundPage } from './fixtures/site-not-found';
 
 // Issue #279: 以前は一覧が空 / エラーのとき test.skip() していたため、CI では
 // 何もアサートされていなかった。supabase/seed.sql の決定的なフィクスチャを前提に無条件で検証する。
@@ -30,10 +31,7 @@ test.describe('画像詳細ページ', () => {
     await expect(page.locator('meta[name="robots"]').first()).toHaveAttribute('content', /noindex/);
     // Issue #373: app/(site)/not-found.tsx の日本語 404。(site) レイアウト内で描画されるので
     // ヘッダーとトップへの導線が出る
-    await expect(page.getByTestId('not-found-page')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'ページが見つかりません' })).toBeVisible();
-    await expect(page.getByTestId('not-found-home-link')).toHaveAttribute('href', '/');
-    await expect(page.getByRole('link', { name: 'LGTMHub' })).toBeVisible();
+    await expectSiteNotFoundPage(page);
   });
 
   // Issue #128: 投稿者情報を一覧から詳細ページへ移動。詳細ページでは

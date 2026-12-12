@@ -1,7 +1,12 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 
+// 未定義 URL (catch-all) のタブ名に効く。/images/[id] の notFound() では page 側の
+// generateMetadata が使われるため効かない
+export const metadata: Metadata = { title: 'ページが見つかりません' };
+
 // (site) 配下で notFound() が呼ばれたときの 404。(site)/layout.tsx の内側に描画されるためヘッダーも出る。
-// どのルートにも一致しない URL はルートの既定 404 のまま (Issue #373 の Non-goals)
+// どのルートにも一致しない URL も (site)/[...slug]/page.tsx 経由でここに来る (Issue #398)
 export default function SiteNotFound() {
   return (
     <div
