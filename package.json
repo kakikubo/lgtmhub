@@ -2,7 +2,7 @@
   "name": "lgtmhub",
   "version": "0.1.0",
   "private": true,
-  "packageManager": "pnpm@12.29.0",
+  "packageManager": "pnpm@12.30.1",
   "engines": {
     "node": "24.x"
   },
@@ -32,7 +32,7 @@
     "@biomejs/biome": "^2.4.14",
     "danger": "^14.0.0",
     "lefthook": "^2.1.6",
-    "markdownlint-cli2": "^0.24.0",
+    "markdownlint-cli2": "^0.25.0",
     "supabase": "^3.0.0"
   }
 }
