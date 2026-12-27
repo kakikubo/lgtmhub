@@ -18,7 +18,10 @@
   状態を揃えるため、ローカル DB に対して以下を流し直す (リポジトリのマイグレーションにはしない。
   本番は古いデフォルト権限で作られており不要なため):
   `grant all on all tables in schema public to anon, authenticated, service_role;`
-  を実行したうえで、`20260720000000` と `20260820000000` と `20261031000000` の revoke / grant
-  部分を再適用する (再適用しないと lgtm_images の直接書き込み拒否 e2e が落ちる)。
-  `20261101000000` の関数 EXECUTE の revoke / grant はテーブル権限と無関係なので再適用は不要。
+  を実行したうえで、`supabase/migrations/` にあるテーブル権限の文をすべてファイル名順に再適用する。
+  対象は `on table` を含む `revoke` / `grant` で、次のコマンドで抽出できる (1 文 1 行で書く前提):
+  `grep -hE '^(revoke|grant) .* on table ' supabase/migrations/*.sql`
+  (再適用しないと anon / authenticated が `rate_limit_buckets` を直接読み書きできたり、
+  lgtm_images の直接書き込み拒否 e2e が落ちたりする)。
+  `on function` の EXECUTE の revoke / grant はテーブル権限と無関係なので再適用は不要。
   なお `favorites` は環境差に依存しないよう、マイグレーション内で必要な権限を明示付与している。
