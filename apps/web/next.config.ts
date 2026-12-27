@@ -20,6 +20,12 @@ const SHARP_LINUX_X64_TRACE = [
   '../../node_modules/.pnpm/@img+sharp-linux-x64@*/node_modules/@img/sharp-linux-x64/**/*',
 ];
 
+// LGTM 画像合成 (src/lib/image/compose-lgtm.ts) が実行時に読むフォント。
+// public/ 配下は静的配信用にデプロイされるが、関数側のファイルシステムからの読み出しは
+// file tracing で検出されたファイルしか保証されないため、文字列パス参照分を補う。
+// public/fonts/_preview はフォント比較スクリプト専用なので含めない。
+const LGTM_FONT_TRACE = './public/fonts/ArchivoBlack-Regular.ttf';
+
 const nextConfig: NextConfig = {
   // Cache Components (旧 PPR)。静的シェルを先行配信し、動的部分は Suspense 境界で
   // ストリーミングする。トップページの初期画像一覧は `'use cache'` でキャッシュする。
@@ -34,12 +40,13 @@ const nextConfig: NextConfig = {
   // monorepo ルート。依存の実体 (node_modules/.pnpm) がアプリ外にあるため、
   // ここを apps/web にすると関数バンドルへ依存がトレースされない。
   outputFileTracingRoot: path.resolve(__dirname, '../..'),
-  // Vercel サーバレス関数のバンドルに LGTM 画像合成で参照するフォントを明示的に含める。
-  // public/ 配下は静的配信用にデプロイされるが、関数側のファイルシステムからの読み出しは
-  // file tracing で検出されたファイルしか保証されないため、文字列パス参照分を補う。
+  // キーは picomatch の部分一致 (contains) で評価される。'/api/images' は配下の route にも、
+  // '/' は全 route にも効く。一致の仕様に頼らず読めるよう、必要な route は個別に書く。
+  // '/api/images/[id]' (DELETE) は合成しないが、image-service 経由で sharp を読み込むため必要。
   outputFileTracingIncludes: {
-    '/api/images': ['./public/fonts/**/*', ...SHARP_LINUX_X64_TRACE],
+    '/api/images': [LGTM_FONT_TRACE, ...SHARP_LINUX_X64_TRACE],
     '/api/images/[id]': SHARP_LINUX_X64_TRACE,
+    '/api/images/[id]/regenerate': [LGTM_FONT_TRACE, ...SHARP_LINUX_X64_TRACE],
     '/api/images/random': SHARP_LINUX_X64_TRACE,
     '/': SHARP_LINUX_X64_TRACE,
     '/images/[id]': SHARP_LINUX_X64_TRACE,
