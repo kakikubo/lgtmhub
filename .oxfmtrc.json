@@ -1,0 +1,44 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "useTabs": false,
+  "tabWidth": 2,
+  "printWidth": 100,
+  "singleQuote": true,
+  "jsxSingleQuote": false,
+  "quoteProps": "as-needed",
+  "trailingComma": "all",
+  "semi": true,
+  "arrowParens": "always",
+  "bracketSameLine": false,
+  "bracketSpacing": true,
+  "singleAttributePerLine": false,
+  "ignorePatterns": [
+    "supabase/migrations/",
+    "apps/web/src/types/database.types.ts",
+    "apps/web/next-env.d.ts",
+    "apps/web/components/ui/",
+    "**/*.md",
+    "**/*.yml",
+    "**/*.yaml",
+    "**/*.toml"
+  ],
+  "sortPackageJson": false,
+  "overrides": [
+    {
+      "files": ["**/*.css"],
+      "options": {
+        "singleQuote": false
+      }
+    },
+    {
+      "files": ["**/*.jsonc"],
+      "options": {
+        "trailingComma": "none"
+      }
+    }
+  ],
+  "sortImports": {
+    "newlinesBetween": false,
+    "groups": ["builtin", "external", "internal", ["parent", "sibling", "index"], "unknown"]
+  }
+}

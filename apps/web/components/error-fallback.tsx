@@ -28,7 +28,7 @@ export function ErrorFallback({ retry }: ErrorFallbackProps) {
         >
           再試行
         </button>
-        {/* 壊れたクライアント状態を持ち越さないよう、next/link ではなく全体を再読み込みする */}
+        {/* oxlint-disable-next-line nextjs/no-html-link-for-pages -- 壊れたクライアント状態を持ち越さないよう、next/link ではなく全体を再読み込みする */}
         <a href="/" className="text-sm text-gray-600 hover:text-gray-900">
           トップページへ戻る
         </a>

@@ -30,7 +30,6 @@ export function FavoriteButton({
   const label = favorited ? LABEL_REMOVE : LABEL_ADD;
 
   const sharedProps = {
-    type: 'button',
     onClick: () => toggleFavorite(lgtmImageId),
     disabled,
     'data-testid': 'favorite-button',
@@ -43,6 +42,7 @@ export function FavoriteButton({
   if (variant === 'icon') {
     return (
       <button
+        type="button"
         {...sharedProps}
         className={cn(
           'rounded-full bg-gray-900/70 p-1.5 text-white hover:bg-gray-900/90 disabled:opacity-50',
@@ -63,6 +63,7 @@ export function FavoriteButton({
 
   return (
     <button
+      type="button"
       {...sharedProps}
       className={cn(
         'flex w-full items-center justify-center gap-2 rounded border px-3 py-1.5 text-sm hover:bg-gray-50 disabled:opacity-50',

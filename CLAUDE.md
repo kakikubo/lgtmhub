@@ -6,14 +6,14 @@
 - pnpm workspace の monorepo。Next.js アプリは `apps/web` (`@lgtmhub/web`)、`supabase/` はルート。ルートの `pnpm run <script>` は apps/web へ委譲する
 - 開発環境: devcontainer / Node.js v24 / TypeScript 7.x
 - パッケージマネージャー: pnpm (`package.json` の `packageManager` でバージョン固定、pnpm 自身が切り替える。Corepack は使わない)。npm・yarn は使わない
-- lint/format は Biome、unit は Vitest、e2e は Playwright
+- lint は oxlint、format は oxfmt、unit は Vitest、e2e は Playwright
 
 ## 検証コマンド
 
-- `pnpm run check` (biome) / `pnpm run typecheck` / `pnpm run test`
+- `pnpm run check` (oxlint + oxfmt) / `pnpm run typecheck` / `pnpm run test`
 - e2e はローカルでは apps/web/.env.local を読み込んで実行する:
   `set -a; source apps/web/.env.local; set +a; pnpm run test:e2e`
-- コミット時は lefthook が biome を自動実行し、修正不能エラーがあると失敗する
+- コミット時は lefthook が oxlint と oxfmt を自動実行し、修正不能エラーがあると失敗する
 
 ## 全域の規約
 

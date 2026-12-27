@@ -1,3 +1,4 @@
+import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const signInWithPassword = vi.fn();
@@ -22,7 +23,7 @@ afterEach(() => {
 });
 
 function buildRequest(body: unknown) {
-  return new Request('http://localhost:3000/api/auth/test-signin', {
+  return new NextRequest('http://localhost:3000/api/auth/test-signin', {
     method: 'POST',
     body: JSON.stringify(body),
     headers: { 'content-type': 'application/json' },
@@ -32,8 +33,7 @@ function buildRequest(body: unknown) {
 describe('POST /api/auth/test-signin', () => {
   it('E2E_TEST_MODE が true 以外のときは 403 を返す', async () => {
     const { POST } = await import('@/app/api/auth/test-signin/route');
-    // biome-ignore lint/suspicious/noExplicitAny: NextRequest 互換のためのテストキャスト
-    const res = await POST(buildRequest({ email: 'a@example.com', password: 'pw' }) as any);
+    const res = await POST(buildRequest({ email: 'a@example.com', password: 'pw' }));
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({ error: 'forbidden' });
     expect(signInWithPassword).not.toHaveBeenCalled();
@@ -43,8 +43,7 @@ describe('POST /api/auth/test-signin', () => {
     process.env.E2E_TEST_MODE = 'true';
 
     const { POST } = await import('@/app/api/auth/test-signin/route');
-    // biome-ignore lint/suspicious/noExplicitAny: NextRequest 互換のためのテストキャスト
-    const res = await POST(buildRequest({ email: 'not-an-email' }) as any);
+    const res = await POST(buildRequest({ email: 'not-an-email' }));
     expect(res.status).toBe(400);
     expect(signInWithPassword).not.toHaveBeenCalled();
   });
@@ -57,10 +56,7 @@ describe('POST /api/auth/test-signin', () => {
     });
 
     const { POST } = await import('@/app/api/auth/test-signin/route');
-    const res = await POST(
-      // biome-ignore lint/suspicious/noExplicitAny: NextRequest 互換のためのテストキャスト
-      buildRequest({ email: 'e2e@example.com', password: 'secret-pw' }) as any,
-    );
+    const res = await POST(buildRequest({ email: 'e2e@example.com', password: 'secret-pw' }));
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true });
@@ -78,10 +74,7 @@ describe('POST /api/auth/test-signin', () => {
     });
 
     const { POST } = await import('@/app/api/auth/test-signin/route');
-    const res = await POST(
-      // biome-ignore lint/suspicious/noExplicitAny: NextRequest 互換のためのテストキャスト
-      buildRequest({ email: 'e2e@example.com', password: 'wrong' }) as any,
-    );
+    const res = await POST(buildRequest({ email: 'e2e@example.com', password: 'wrong' }));
 
     expect(res.status).toBe(401);
     const body = await res.json();
@@ -96,10 +89,7 @@ describe('POST /api/auth/test-signin', () => {
     });
 
     const { POST } = await import('@/app/api/auth/test-signin/route');
-    const res = await POST(
-      // biome-ignore lint/suspicious/noExplicitAny: NextRequest 互換のためのテストキャスト
-      buildRequest({ email: 'e2e@example.com', password: 'pw' }) as any,
-    );
+    const res = await POST(buildRequest({ email: 'e2e@example.com', password: 'pw' }));
 
     expect(res.status).toBe(401);
   });
@@ -109,8 +99,7 @@ describe('POST /api/auth/test-signin', () => {
     process.env.VERCEL_ENV = 'production';
 
     const { POST } = await import('@/app/api/auth/test-signin/route');
-    // biome-ignore lint/suspicious/noExplicitAny: NextRequest 互換のためのテストキャスト
-    const res = await POST(buildRequest({ email: 'e2e@example.com', password: 'pw' }) as any);
+    const res = await POST(buildRequest({ email: 'e2e@example.com', password: 'pw' }));
 
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({ error: 'forbidden' });
@@ -126,10 +115,7 @@ describe('POST /api/auth/test-signin', () => {
     });
 
     const { POST } = await import('@/app/api/auth/test-signin/route');
-    const res = await POST(
-      // biome-ignore lint/suspicious/noExplicitAny: NextRequest 互換のためのテストキャスト
-      buildRequest({ email: 'e2e@example.com', password: 'secret-pw' }) as any,
-    );
+    const res = await POST(buildRequest({ email: 'e2e@example.com', password: 'secret-pw' }));
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true });
@@ -149,10 +135,7 @@ describe('POST /api/auth/test-signin', () => {
 
     try {
       const { POST } = await import('@/app/api/auth/test-signin/route');
-      const res = await POST(
-        // biome-ignore lint/suspicious/noExplicitAny: NextRequest 互換のためのテストキャスト
-        buildRequest({ email: 'e2e@example.com', password: 'secret-pw' }) as any,
-      );
+      const res = await POST(buildRequest({ email: 'e2e@example.com', password: 'secret-pw' }));
 
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual({ ok: true });

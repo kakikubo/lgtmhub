@@ -157,3 +157,6 @@ tmp/
 
 # Vercelのプロジェクトにリンクされた際に作成されるディレクトリ
 .vercel
+
+# Claude Code の worktree（ツールが worktree 側の設定まで読まないようにする）
+.claude/worktrees/

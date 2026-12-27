@@ -56,6 +56,7 @@ export function CopyMarkdownButton({
   // 成否はボタンの外に常時置いた live region で通知する (Issue #377)。
   // sr-only は絶対配置なので、親の flex レイアウト (カードのオーバーレイ) に影響しない
   const announcement = (
+    // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- output はフォームの計算結果を表す要素で、通知用の live region には role="status" が合う
     <span role="status" className="sr-only" data-testid="copy-announcement">
       {ANNOUNCEMENTS[status]}
     </span>

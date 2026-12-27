@@ -381,37 +381,38 @@ const image = await imageRepository.findById(id);
 
 ### フォーマット規約
 
-`biome.json` を正とする。コード（JS / TS / JSON / CSS）の Linter / Formatter は Biome 1 本に統一している（Prettier / ESLint からの移行は Issue #16 で実施済み）。Biome は Markdown を扱わないため、Markdown のみ markdownlint-cli2 で補完する（後述）。
+lint は `.oxlintrc.json`、format は `.oxfmtrc.json` を正とする。JS / TS の lint は oxlint、JS / TS / JSON / CSS の format と import の並べ替えは oxfmt が担う。Markdown は markdownlint-cli2 で検査する（後述）。
 
-`biome.json` の `$schema` は URL ではなく `./node_modules/@biomejs/biome/configuration_schema.json` を指す。Renovate は lockfile だけを更新するため、URL のバージョンを書くと CLI とずれて `biome check` のたびに info が出る（Issue #402）。
+両ファイルの `$schema` は URL ではなく `node_modules` 内のスキーマを指す。Renovate が lockfile だけを更新しても、CLI とスキーマの版がずれないようにするため（Issue #402）。
 
-**Biome formatter 基本方針**(`biome.json` の `formatter` / `javascript.formatter`):
+**oxfmt 基本方針**(`.oxfmtrc.json`):
 
 | 項目 | 値 | 理由 |
 |------|-----|------|
-| `formatter.indentStyle` | `'space'` | 既存コード(2 スペース) との互換性維持 |
-| `formatter.indentWidth` | `2` | 既存コードと統一 |
-| `formatter.lineWidth` | `100` | レビュー時の横スクロールを抑制 |
-| `javascript.formatter.semicolons` | `'always'` | TypeScript で ASI 由来の事故を避ける |
-| `javascript.formatter.quoteStyle` | `'single'` | TypeScript / React 標準的な慣習 |
-| `javascript.formatter.trailingCommas` | `'all'` | git diff のノイズを最小化 |
-| `javascript.formatter.arrowParentheses` | `'always'` | 引数追加時の差分を最小化 |
+| `useTabs` / `tabWidth` | `false` / `2` | 既存コード(2 スペース) との互換性維持 |
+| `printWidth` | `100` | レビュー時の横スクロールを抑制 |
+| `semi` | `true` | TypeScript で ASI 由来の事故を避ける |
+| `singleQuote` | `true`（CSS は `false`） | TypeScript / React 標準的な慣習 |
+| `trailingComma` | `'all'`（JSONC は `'none'`） | git diff のノイズを最小化 |
+| `arrowParens` | `'always'` | 引数追加時の差分を最小化 |
+| `sortImports` | 組み込み → 外部 → `@/` → 相対 | import の並びを自動で揃える |
+| `sortPackageJson` | `false` | `package.json` の並びは手で決める |
 
-**Biome lint 基本方針**:
+**oxlint 基本方針**:
 
-- `linter.rules.preset: "recommended"` をベースに採用する
-- 既存コードに合わせて以下のルールを調整している(`biome.json` 参照):
-  - `style.noNonNullAssertion: "off"` — `process.env.X!` のような環境変数アクセスを許容
-  - `tests/**` 配下は `suspicious.noThenProperty: "off"` — Supabase クエリビルダーモックの thenable を許容
-- Next.js 固有の Web Vitals チェック(`next/core-web-vitals` 由来)は `next build` の警告と PR レビューで担保する
-- 変更前に `pnpm run check` をローカル実行する。自動修正可能な差分は `pnpm exec biome check --write .`（format のみなら `pnpm run format`）で一括適用できる
-- `pnpm run lint`（`biome lint .`）は lint のみの確認用として残す
+- `correctness` カテゴリをベースに、不足するルールを `rules` で個別に有効にする
+- `typescript/no-non-null-assertion` は有効にしない — `process.env.X!` のような環境変数アクセスを許容
+- `apps/web/tests/**` は `unicorn/no-thenable` を off — Supabase クエリビルダーモックの thenable を許容
+- Next.js 固有のルールは `nextjs` プラグインで検査する
+- 抑制は `// oxlint-disable-next-line <ルール> -- <理由>` と書く。不要になった抑制コメントはエラーになる
+- CSS と JSON は lint しない（format のみ）
+- 変更前に `pnpm run check` をローカル実行する。自動修正は `pnpm run lint --fix` と `pnpm run format` で適用できる
 
 CI で `pnpm run check`（lint + format）を実行し、エラー検出時は失敗扱いとする。
 
 **Markdown lint (markdownlint-cli2)**:
 
-`.markdownlint-cli2.jsonc` を正とする。Biome は Markdown を検査しないため、その穴を markdownlint-cli2 で埋める（Issue #307 で導入）。
+`.markdownlint-cli2.jsonc` を正とする。oxlint / oxfmt では Markdown を検査しないため、その穴を markdownlint-cli2 で埋める（Issue #307 で導入）。
 
 - 検査対象は `docs/**/*.md` のみ。設定ファイルの `globs` で限定しているため、`pnpm run lint:md` は引数なしで実行する
 - `README.md` / `AGENTS.md` / `CLAUDE.md` 系 / `.claude/` / `.steering/` は対象外。適用範囲を広げる場合は `globs` に追加する
@@ -423,15 +424,15 @@ CI で `pnpm run check`（lint + format）を実行し、エラー検出時は�
 
 **コミット時の自動実行 (lefthook)**:
 
-`lefthook` 経由で `git commit` 時にステージ済みファイルへ Biome の lint/format を自動実行する。設定は `lefthook.yml` を参照する。
+`lefthook` 経由で `git commit` 時にステージ済みファイルへ oxlint と oxfmt を自動実行する。設定は `lefthook.yml` を参照する。
 
 - `pnpm install` 直後に `prepare` スクリプト(`lefthook install`)が走り、`.git/hooks/pre-commit` がフレッシュリポジトリでは自動配置される
-- 対象拡張子: `*.{js,jsx,ts,tsx,json,jsonc,css}`(Biome がサポートする拡張子のみ)
-- 整形可能な差分は `biome check --write` により自動修正され、`stage_fixed: true` で再ステージされたうえでコミットに含まれる
-- 修正不能な lint エラーが残った場合、コミットは失敗する(`biome.json` のルール設定は CI の `pnpm run check` と同一)
-- lefthook は staged ファイルのみを見る。Biome のバージョン更新に伴う未ステージファイルの format ドリフトは、CI の `pnpm run check` がリポジトリ全体を検査して検出する
-- 上記対象外の拡張子のみのコミットでは、`biome-check` ジョブはスキップされコミットがそのまま成立する
-- Biome は `./node_modules/.bin/biome` を直接実行し、pnpm を経由しない。コミット経路を pnpm / Node.js のバージョンから切り離すため。実行される Biome は lockfile で固定されたもので、`pnpm exec` と同一
+- 対象拡張子: `*.{js,jsx,ts,tsx,json,jsonc,css}`(oxlint / oxfmt の対象にしている拡張子のみ)
+- 整形可能な差分は `oxlint --fix` と `oxfmt` により自動修正され、`stage_fixed: true` で再ステージされたうえでコミットに含まれる
+- 修正不能な lint エラーが残った場合、コミットは失敗する(ルール設定は CI の `pnpm run check` と同一)
+- lefthook は staged ファイルのみを見る。oxfmt のバージョン更新に伴う未ステージファイルの format ドリフトは、CI の `pnpm run check` がリポジトリ全体を検査して検出する
+- 上記対象外の拡張子のみのコミットでは、`oxlint-oxfmt` ジョブはスキップされコミットがそのまま成立する
+- oxlint / oxfmt は `./node_modules/.bin/` から直接実行し、pnpm を経由しない。コミット経路を pnpm / Node.js のバージョンから切り離すため。実行される版は lockfile で固定されたもので、`pnpm exec` と同一
 - 緊急回避が必要な場合のみ `git commit --no-verify` でフックをバイパスできる。通常運用では使用しない
 
 **既存フックとの競合**:
@@ -996,7 +997,7 @@ pnpm 12 は `minimumReleaseAge`（1440 分）をデフォルトで持ち、公�
 | `react` | `react`, `react-dom`, `@types/react*` | 本体と型定義を分けると型エラーになる |
 | `next` | `next`, `@next/*`, `eslint-config-next` (将来) | メジャー間で破壊的変更が出やすい |
 | `supabase` | `@supabase/*`, `supabase` (CLI) | クライアント / SSR / CLI の整合性 |
-| `biome` | `@biomejs/*` | フォーマッタとプラグイン |
+| `oxc` | `oxlint`, `oxfmt` | リンターとフォーマッター |
 | `vitest` | `vitest`, `@vitest/*`, `vite-tsconfig-paths` | Vitest コアとプラグイン |
 | `playwright` | `@playwright/*` | Playwright モジュール群 |
 | `tailwind` | `tailwindcss`, `@tailwindcss/*`, `tw-animate-css` | Tailwind v4 と PostCSS プラグイン |

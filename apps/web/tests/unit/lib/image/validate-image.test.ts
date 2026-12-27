@@ -39,7 +39,7 @@ async function makeAnimatedGif(frameCount: number): Promise<Buffer> {
       stripe[offset + 2] = (i * 5) % 240;
     }
   }
-  const delays = new Array(frameCount).fill(100);
+  const delays = Array.from({ length: frameCount }, () => 100);
   return sharp(stripe, {
     raw: { width: frameWidth, height: frameHeight * frameCount, channels, pageHeight: frameHeight },
   })
@@ -63,7 +63,7 @@ async function makeAnimatedWebp(frameCount: number): Promise<Buffer> {
       stripe[offset + 2] = (i * 5) % 240;
     }
   }
-  const delays = new Array(frameCount).fill(100);
+  const delays = Array.from({ length: frameCount }, () => 100);
   return sharp(stripe, {
     raw: { width: frameWidth, height: frameHeight * frameCount, channels, pageHeight: frameHeight },
   })

@@ -26,19 +26,19 @@ Cursor / Cloud Agent 向けの常時適用ルール。詳細なプロジェク�
 - Next.js App Router (`cacheComponents` 有効) + Supabase + Vercel
 - pnpm workspace の monorepo。Next.js アプリは `apps/web`（`@lgtmhub/web`）、`supabase/` はルート。ルートの `pnpm run <script>` は apps/web へ委譲する
 - Node.js v24 / TypeScript / パッケージマネージャは **pnpm のみ**（npm・yarn 不可）
-- lint/format: Biome / unit: Vitest / e2e: Playwright
+- lint: oxlint / format: oxfmt / unit: Vitest / e2e: Playwright
 
 ## 検証コマンド
 
 ```bash
-pnpm run check      # biome
+pnpm run check      # oxlint + oxfmt
 pnpm run typecheck
 pnpm run test
 # e2e（ローカルは apps/web/.env.local を読み込む）
 set -a; source apps/web/.env.local; set +a; pnpm run test:e2e
 ```
 
-コミット時は lefthook が biome を自動実行する。修正不能エラーがあると失敗する。
+コミット時は lefthook が oxlint と oxfmt を自動実行する。修正不能エラーがあると失敗する。
 
 ## 全域の規約（要約）
 
@@ -84,7 +84,7 @@ sudo sysctl -w net.bridge.bridge-nf-call-ip6tables=0
 - 秘密情報は `apps/web/.env.local` / `supabase/.env`。未設定なら `apps/web/.env.example` / `supabase/.env.example` を参照し、不足は推測で埋めない
 - ローカル DB: start 済みなら追加の `db:start` は不要。スキーマ変更時は `pnpm run db:reset` → `pnpm run db:types`（型再生成を同じコミットに含める）
 - 開発サーバー: `pnpm run dev`（既定ポート 3000）
-- UI 変更の検証はブラウザ操作で行い、証跡を残す。ターミナルのみで足りる変更は unit / typecheck / biome で十分
+- UI 変更の検証はブラウザ操作で行い、証跡を残す。ターミナルのみで足りる変更は unit / typecheck / check で十分
 
 ### E2E（Playwright）
 
