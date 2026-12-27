@@ -26,18 +26,6 @@ function buildRow(overrides: Partial<Row> = {}): Row {
   };
 }
 
-interface SelectListResult {
-  data: { id: string; p_hash: string }[] | null;
-  error: { message: string } | null;
-}
-
-function createSelectListStub(result: SelectListResult): SupabaseClient<Database> {
-  const eq = vi.fn().mockResolvedValue(result);
-  const select = vi.fn().mockReturnValue({ eq });
-  const from = vi.fn().mockReturnValue({ select });
-  return { from } as unknown as SupabaseClient<Database>;
-}
-
 interface MaybeSingleResult {
   data: Row | null;
   error: { message: string } | null;
@@ -95,35 +83,71 @@ describe('ImageRepository.findActiveById', () => {
   });
 });
 
-describe('ImageRepository.listActivePHashes', () => {
-  it('id と pHash を camelCase で返す', async () => {
-    const supabase = createSelectListStub({
-      data: [
-        { id: 'a', p_hash: '0'.repeat(1024) },
-        { id: 'b', p_hash: '1'.repeat(1024) },
-      ],
-      error: null,
+function createRpcStub(result: { data: unknown; error: { message: string } | null }) {
+  const rpc = vi.fn().mockResolvedValue(result);
+  return { client: { rpc } as unknown as SupabaseClient<Database>, rpc };
+}
+
+describe('ImageRepository.findSimilarActiveId', () => {
+  const pHash = '0'.repeat(1024);
+
+  it('RPC に pHash・閾値・除外 ID を渡し、見つかった id を返す', async () => {
+    const stub = createRpcStub({ data: 'image-1', error: null });
+    const repo = new ImageRepository(stub.client);
+
+    await expect(
+      repo.findSimilarActiveId({ pHash, maxDistance: 10, excludeId: 'self' }),
+    ).resolves.toBe('image-1');
+    expect(stub.rpc).toHaveBeenCalledWith('find_similar_lgtm_image', {
+      p_p_hash: pHash,
+      p_max_distance: 10,
+      p_exclude_id: 'self',
     });
-    const repo = new ImageRepository(supabase);
-    const results = await repo.listActivePHashes();
-    expect(results).toEqual([
-      { id: 'a', pHash: '0'.repeat(1024) },
-      { id: 'b', pHash: '1'.repeat(1024) },
-    ]);
   });
 
-  it('行が空のときは空配列', async () => {
-    const supabase = createSelectListStub({ data: [], error: null });
-    const repo = new ImageRepository(supabase);
-    expect(await repo.listActivePHashes()).toEqual([]);
+  it('該当が無ければ null を返す', async () => {
+    const repo = new ImageRepository(createRpcStub({ data: null, error: null }).client);
+    await expect(repo.findSimilarActiveId({ pHash, maxDistance: 10 })).resolves.toBeNull();
   });
 
   it('error 時は DatabaseError を throw する', async () => {
-    const supabase = createSelectListStub({ data: null, error: { message: 'oops' } });
-    const repo = new ImageRepository(supabase);
-    await expect(repo.listActivePHashes()).rejects.toBeInstanceOf(DatabaseError);
+    const repo = new ImageRepository(
+      createRpcStub({ data: null, error: { message: 'oops' } }).client,
+    );
+    await expect(repo.findSimilarActiveId({ pHash, maxDistance: 10 })).rejects.toBeInstanceOf(
+      DatabaseError,
+    );
   });
 });
+
+describe('ImageRepository.listRandomActive', () => {
+  it('RPC に limit を渡し、返却順のまま LgtmImage に変換する', async () => {
+    const stub = createRpcStub({
+      data: [buildRow({ id: 'image-2' }), buildRow({ id: 'image-1' })],
+      error: null,
+    });
+    const repo = new ImageRepository(stub.client);
+
+    const images = await repo.listRandomActive(16);
+
+    expect(stub.rpc).toHaveBeenCalledWith('list_random_lgtm_images', { p_limit: 16 });
+    expect(images.map((i) => i.id)).toEqual(['image-2', 'image-1']);
+    expect(images[0]?.createdAt).toEqual(new Date('2026-05-04T00:00:00.000Z'));
+  });
+
+  it('data が null なら空配列を返す', async () => {
+    const repo = new ImageRepository(createRpcStub({ data: null, error: null }).client);
+    await expect(repo.listRandomActive(16)).resolves.toEqual([]);
+  });
+
+  it('error 時は DatabaseError を throw する', async () => {
+    const repo = new ImageRepository(
+      createRpcStub({ data: null, error: { message: 'oops' } }).client,
+    );
+    await expect(repo.listRandomActive(16)).rejects.toBeInstanceOf(DatabaseError);
+  });
+});
+
 interface ListResult {
   data: Row[] | null;
   error: { message: string } | null;
@@ -168,165 +192,62 @@ function createListStub(result: ListResult): ListStub {
   return { client, spies: { from, ...spies } };
 }
 
-interface ActiveIdsResult {
+interface ActiveIdsPage {
   data: { id: string }[] | null;
   error: { message: string } | null;
 }
 
-interface ActiveIdsStub {
-  client: SupabaseClient<Database>;
-  spies: {
-    from: ReturnType<typeof vi.fn>;
-    select: ReturnType<typeof vi.fn>;
-    eq: ReturnType<typeof vi.fn>;
+/** await されるたびに次のページを返す chainable なスタブ */
+function createActiveIdsStub(pages: ActiveIdsPage[]) {
+  const spies = { select: vi.fn(), eq: vi.fn(), order: vi.fn(), limit: vi.fn(), gt: vi.fn() };
+  const remaining = [...pages];
+  const builder: Record<string, unknown> = {
+    then: (onfulfilled?: (value: ActiveIdsPage) => unknown) =>
+      Promise.resolve(remaining.shift() ?? { data: [], error: null }).then(onfulfilled),
   };
-}
-
-function createActiveIdsStub(result: ActiveIdsResult): ActiveIdsStub {
-  const eq = vi.fn().mockResolvedValue(result);
-  const select = vi.fn().mockReturnValue({ eq });
-  const from = vi.fn().mockReturnValue({ select });
-  const client = { from } as unknown as SupabaseClient<Database>;
-  return { client, spies: { from, select, eq } };
+  for (const [name, spy] of Object.entries(spies)) {
+    builder[name] = (...args: unknown[]) => {
+      spy(...args);
+      return builder;
+    };
+  }
+  const from = vi.fn().mockReturnValue(builder);
+  return { client: { from } as unknown as SupabaseClient<Database>, spies: { from, ...spies } };
 }
 
 describe('ImageRepository.listActiveIds', () => {
-  it('status=active の id 配列を返す', async () => {
-    const stub = createActiveIdsStub({
-      data: [{ id: 'a' }, { id: 'b' }, { id: 'c' }],
-      error: null,
-    });
+  // 応答は max_rows で切り詰められ得るので、件数に関わらず空ページまで読む (Issue #379)
+  it('空ページになるまで id の keyset で読み進め、全件を返す', async () => {
+    const stub = createActiveIdsStub([
+      { data: [{ id: 'a' }, { id: 'b' }], error: null },
+      { data: [{ id: 'c' }], error: null },
+      { data: [], error: null },
+    ]);
     const repo = new ImageRepository(stub.client);
 
-    const ids = await repo.listActiveIds();
+    await expect(repo.listActiveIds()).resolves.toEqual(['a', 'b', 'c']);
 
-    expect(stub.spies.from).toHaveBeenCalledWith('lgtm_images');
-    expect(stub.spies.select).toHaveBeenCalledWith('id');
+    expect(stub.spies.from).toHaveBeenCalledTimes(3);
     expect(stub.spies.eq).toHaveBeenCalledWith('status', 'active');
-    expect(ids).toEqual(['a', 'b', 'c']);
+    expect(stub.spies.order).toHaveBeenCalledWith('id', { ascending: true });
+    expect(stub.spies.gt.mock.calls).toEqual([
+      ['id', 'b'],
+      ['id', 'c'],
+    ]);
   });
 
-  it('行が空のときは空配列を返す', async () => {
-    const stub = createActiveIdsStub({ data: [], error: null });
-    const repo = new ImageRepository(stub.client);
-    expect(await repo.listActiveIds()).toEqual([]);
+  it.each([[[]], [null]])('data が %j なら空配列を返す', async (data) => {
+    const repo = new ImageRepository(createActiveIdsStub([{ data, error: null }]).client);
+    await expect(repo.listActiveIds()).resolves.toEqual([]);
   });
 
-  it('error 時は DatabaseError を throw する', async () => {
-    const stub = createActiveIdsStub({ data: null, error: { message: 'oops' } });
+  it('途中のページで error になったら DatabaseError を throw する', async () => {
+    const stub = createActiveIdsStub([
+      { data: [{ id: 'a' }], error: null },
+      { data: null, error: { message: 'oops' } },
+    ]);
     const repo = new ImageRepository(stub.client);
     await expect(repo.listActiveIds()).rejects.toBeInstanceOf(DatabaseError);
-  });
-});
-
-interface FindManyResult {
-  data: Row[] | null;
-  error: { message: string } | null;
-}
-
-interface FindManyStub {
-  client: SupabaseClient<Database>;
-  spies: {
-    from: ReturnType<typeof vi.fn>;
-    select: ReturnType<typeof vi.fn>;
-    eq: ReturnType<typeof vi.fn>;
-    inFn: ReturnType<typeof vi.fn>;
-  };
-}
-
-function createFindManyStub(result: FindManyResult): FindManyStub {
-  const inFn = vi.fn().mockResolvedValue(result);
-  const eq = vi.fn().mockReturnValue({ in: inFn });
-  const select = vi.fn().mockReturnValue({ eq });
-  const from = vi.fn().mockReturnValue({ select });
-  const client = { from } as unknown as SupabaseClient<Database>;
-  return { client, spies: { from, select, eq, inFn } };
-}
-
-describe('ImageRepository.findManyActiveByIds', () => {
-  it('ids が空のときは Supabase を呼ばず空配列を返す (空配列ガード)', async () => {
-    const stub = createFindManyStub({ data: [], error: null });
-    const repo = new ImageRepository(stub.client);
-
-    expect(await repo.findManyActiveByIds([])).toEqual([]);
-    expect(stub.spies.from).not.toHaveBeenCalled();
-  });
-
-  it('status=active を id in (...) で取得し camelCase で返す', async () => {
-    const stub = createFindManyStub({
-      data: [buildRow({ id: 'image-1' }), buildRow({ id: 'image-2' })],
-      error: null,
-    });
-    const repo = new ImageRepository(stub.client);
-
-    const results = await repo.findManyActiveByIds(['image-1', 'image-2']);
-
-    expect(stub.spies.from).toHaveBeenCalledWith('lgtm_images');
-    expect(stub.spies.select).toHaveBeenCalledWith('*');
-    expect(stub.spies.eq).toHaveBeenCalledWith('status', 'active');
-    expect(stub.spies.inFn).toHaveBeenCalledWith('id', ['image-1', 'image-2']);
-    expect(results.map((r) => r.id)).toEqual(['image-1', 'image-2']);
-    expect(results[0]?.createdAt).toEqual(new Date('2026-05-04T00:00:00.000Z'));
-  });
-
-  it('行が空のときは空配列を返す', async () => {
-    const stub = createFindManyStub({ data: [], error: null });
-    const repo = new ImageRepository(stub.client);
-    expect(await repo.findManyActiveByIds(['x'])).toEqual([]);
-  });
-
-  it('error 時は DatabaseError を throw する', async () => {
-    const stub = createFindManyStub({ data: null, error: { message: 'oops' } });
-    const repo = new ImageRepository(stub.client);
-    await expect(repo.findManyActiveByIds(['x'])).rejects.toBeInstanceOf(DatabaseError);
-  });
-});
-
-interface NeqStub {
-  client: SupabaseClient<Database>;
-  spies: {
-    from: ReturnType<typeof vi.fn>;
-    select: ReturnType<typeof vi.fn>;
-    eq: ReturnType<typeof vi.fn>;
-    neq: ReturnType<typeof vi.fn>;
-  };
-}
-
-function createListActivePHashesExceptStub(result: SelectListResult): NeqStub {
-  const neq = vi.fn().mockResolvedValue(result);
-  const eq = vi.fn().mockReturnValue({ neq });
-  const select = vi.fn().mockReturnValue({ eq });
-  const from = vi.fn().mockReturnValue({ select });
-  const client = { from } as unknown as SupabaseClient<Database>;
-  return { client, spies: { from, select, eq, neq } };
-}
-
-describe('ImageRepository.listActivePHashesExcept', () => {
-  it('excludeId を neq で除外し、id + pHash を camelCase で返す', async () => {
-    const stub = createListActivePHashesExceptStub({
-      data: [{ id: 'b', p_hash: '1'.repeat(1024) }],
-      error: null,
-    });
-    const repo = new ImageRepository(stub.client);
-
-    const result = await repo.listActivePHashesExcept('a');
-
-    expect(stub.spies.from).toHaveBeenCalledWith('lgtm_images');
-    expect(stub.spies.eq).toHaveBeenCalledWith('status', 'active');
-    expect(stub.spies.neq).toHaveBeenCalledWith('id', 'a');
-    expect(result).toEqual([{ id: 'b', pHash: '1'.repeat(1024) }]);
-  });
-
-  it('行が空のときは空配列', async () => {
-    const stub = createListActivePHashesExceptStub({ data: [], error: null });
-    const repo = new ImageRepository(stub.client);
-    expect(await repo.listActivePHashesExcept('a')).toEqual([]);
-  });
-
-  it('error 時は DatabaseError', async () => {
-    const stub = createListActivePHashesExceptStub({ data: null, error: { message: 'oops' } });
-    const repo = new ImageRepository(stub.client);
-    await expect(repo.listActivePHashesExcept('a')).rejects.toBeInstanceOf(DatabaseError);
   });
 });
 describe('ImageRepository.list', () => {

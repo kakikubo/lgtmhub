@@ -16,10 +16,10 @@ const FIXTURE_ORIGINAL_URL = 'https://example.com/e2e-favorites-fixture.png';
 // 画像の中身ではなく DOM の状態だけを検証するため何でもよい。
 const FIXTURE_IMAGE_URL = '/default-avatar.svg';
 // ダミー pHash (Issue #345)。
-// この値は POST /api/images の重複判定 (src/services/image-service.ts の isDuplicate) で
+// この値は POST /api/images の重複判定 (DB の find_similar_lgtm_image) で
 // 必ず比較対象になるため、「固定値なら何でもよい」わけではない。
 // * 長さは src/lib/image/calculate-phash.ts の PHASH_LENGTH (32*32 = 1024) と一致させる。
-//   ズレると hammingDistance が throw し、登録 API が 500 になる
+//   ズレると比較対象から外れ、本番の行と条件が変わる
 // * '1' の繰り返しは使わない。calculatePHash は `value >= avg` でビット化するため
 //   単色画像の pHash が全ビット '1' になり、DUPLICATE_THRESHOLD (10) 以内に収まって
 //   409 (重複) を誤爆させる

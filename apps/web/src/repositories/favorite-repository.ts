@@ -141,17 +141,20 @@ export class FavoriteRepository {
   }
 
   /**
-   * 自分がお気に入り登録済みの画像 ID を全件返す。
+   * 指定した画像のうち、自分がお気に入り登録済みの画像 ID を返す。
    * 一覧カード / 詳細ページのハートの初期状態 (塗りつぶし or 輪郭) を決めるために使う。
    *
-   * 論理削除済み画像は導線上表示されないため JOIN で絞らない (id の集合として持っていても害がなく、
-   * JOIN を省くぶん軽い)。件数が肥大化したら「表示中の画像 ID で絞る」方式へ切り替える。
+   * 全件取得は PostgREST の max_rows で黙って切り詰められるため、表示中の画像に絞る (Issue #379)。
+   * 論理削除済み画像は導線上表示されないため JOIN で絞らない。
    */
-  async listImageIds(userId: string): Promise<string[]> {
+  async listImageIds(userId: string, imageIds: string[]): Promise<string[]> {
+    if (imageIds.length === 0) return [];
+
     const { data, error } = await this.supabase
       .from('favorites')
       .select('lgtm_image_id')
-      .eq('user_id', userId);
+      .eq('user_id', userId)
+      .in('lgtm_image_id', imageIds);
 
     if (error) throw new DatabaseError(error.message);
     return (data ?? []).map((row) => row.lgtm_image_id);

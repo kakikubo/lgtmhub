@@ -247,9 +247,42 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      find_similar_lgtm_image: {
+        Args: {
+          p_exclude_id?: string
+          p_max_distance: number
+          p_p_hash: string
+        }
+        Returns: string
+      }
       increment_daily_upload_count: {
         Args: { p_date: string; p_max?: number; p_user_id: string }
         Returns: number
+      }
+      list_random_lgtm_images: {
+        Args: { p_limit: number }
+        Returns: {
+          created_at: string
+          deleted_at: string | null
+          file_size_bytes: number
+          height: number
+          id: string
+          image_url: string
+          is_animated: boolean
+          mime_type: string
+          original_url: string
+          p_hash: string
+          status: string
+          updated_at: string
+          uploader_id: string
+          width: number
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "lgtm_images"
+          isOneToOne: false
+          isSetofReturn: true
+        }
       }
       release_daily_upload_count: {
         Args: { p_date: string; p_user_id: string }

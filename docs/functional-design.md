@@ -276,7 +276,7 @@ GET /api/images/random
 
 **設計メモ**:
 - ランダム表示は 16 枚で完結するため `nextCursor` を返さない（カーソルは `created_at` 基準でランダム順と不整合）。「もっと読み込む」は UI 側でも描画しない。
-- 抽出方式は「全 active id を取得 → サーバーで Fisher-Yates シャッフル → 先頭 N 件の本体を取得」。新規 migration / DB 型再生成が不要で影響範囲が最小。データ規模が 10 万件超に達した場合は RPC（`order by random()`）/ pgvector ベースへの移行を検討する（pHash 全件比較と同じ判断基準）。
+- 抽出は RPC `list_random_lgtm_images(p_limit)`（`order by random()`）で DB 側に寄せる。全 active id をアプリへ取得する方式は、PostgREST の `max_rows`（1000）で黙って切り詰められ母集団が偏るため使わない（Issue #379）。
 - 押下のたびに別の組み合わせを返すため、ルート単位・レスポンス双方でキャッシュさせない（`Cache-Control: no-store` / `dynamic = 'force-dynamic'`）。
 - ランダム状態はクライアントの一時状態。リロード・再訪問で通常表示（新着順 16 枚 + もっと読み込む）へ自動的に戻る。
 
@@ -507,10 +507,16 @@ GET /api/favorites
 ### お気に入り済み画像 ID 一覧（PRD機能 4-A の補助）
 
 ```text
-GET /api/favorites/ids
+GET /api/favorites/ids?imageIds=<uuid>,<uuid>
 ```
 
 **認証**: 必須
+
+**クエリパラメータ**:
+- `imageIds`: 必須。状態を知りたい画像 ID のカンマ区切り（1〜50 件）
+
+**レスポンス**には、指定した画像のうちお気に入り済みの ID だけが入る。お気に入りの全件を返さないのは、
+PostgREST の `max_rows`（1000）で黙って切り詰められ、ハートの初期状態が欠けるため（Issue #379）。
 
 **レスポンス**:
 ```json
@@ -518,13 +524,15 @@ GET /api/favorites/ids
 ```
 
 **エラーレスポンス**:
+- 400 Bad Request: `imageIds` が無い / UUID でない値を含む / 50 件を超える
 - 401 Unauthorized: 未ログイン（クライアントはこれを「未ログイン」の判定に使う）
 - 500 Internal Server Error: それ以外
 
 **存在理由**: トップの画像一覧は `'use cache'` で匿名キャッシュされ、「もっと読み込む」「ランダム表示」は
 クライアント fetch でカードを増やすため、サーバー側でユーザー固有のハート状態を埋め込めない。
-クライアント側のお気に入りストア（`components/favorite-store.ts`）が最初のハート描画時に
-1 度だけこの API を呼び、ハートの初期状態（塗りつぶし / 輪郭）を決める。
+クライアント側のお気に入りストア（`components/favorite-store.ts`）が、描画されたハートの分を
+まとめてこの API に問い合わせ、ハートの初期状態（塗りつぶし / 輪郭）を決める。後から増えたカードは
+増えた分だけ問い合わせる。401 を受けたら以降は問い合わせない。
 
 ストアを Context Provider ではなくモジュールスコープに置いているのは、クライアント
 コンポーネントでレイアウトを包むと、サーバーコンポーネントの Suspense 境界を跨ぐことになり、
@@ -629,15 +637,13 @@ function hammingDistance(hash1: string, hash2: string): number {
 
 // 閾値: 10（32x32=1024ビット中10ビット以内の差異は同一とみなす）
 const DUPLICATE_THRESHOLD = 10;
-
-function isDuplicate(newHash: string, existingHash: string): boolean {
-  return hammingDistance(newHash, existingHash) <= DUPLICATE_THRESHOLD;
-}
 ```
 
 #### ステップ3: DB検索との組み合わせ
 
 DBには全ての`pHash`を保存し、新規登録時に **`status='active'` の全件** と比較する。論理削除済み (`status='deleted'`) 画像との重複は許容する（ユーザー導線上参照できないため、再登録できる方が UX として自然）。
+
+比較は RPC `find_similar_lgtm_image(p_p_hash, p_max_distance, p_exclude_id)` が DB 側で行い、閾値以下で最も近い 1 件の id を返す。全件の `pHash` をアプリへ取得すると PostgREST の `max_rows`（1000）で黙って切り詰められ、1001 件目以降との重複を見逃すため（Issue #379）。閾値はアプリの `DUPLICATE_THRESHOLD` を引数で渡す。
 画像数が増えた場合はpgvector等への移行を検討する（現時点はスコープ外）。
 
 ---

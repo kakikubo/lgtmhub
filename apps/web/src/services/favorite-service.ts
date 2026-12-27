@@ -99,11 +99,11 @@ export class FavoriteService {
   }
 
   /**
-   * 自分がお気に入り登録済みの画像 ID を返す。
-   * クライアントが一覧カード / 詳細ページのハートの初期状態を決めるために 1 度だけ取得する。
+   * 指定した画像のうち、自分がお気に入り登録済みの画像 ID を返す。
+   * クライアントが一覧カード / 詳細ページのハートの初期状態を決めるために取得する。
    */
-  async listFavoriteImageIds(userId: string): Promise<string[]> {
-    return this.favoriteRepo.listImageIds(userId);
+  async listFavoriteImageIds(userId: string, imageIds: string[]): Promise<string[]> {
+    return this.favoriteRepo.listImageIds(userId, imageIds);
   }
 }
 

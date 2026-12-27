@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { del, put } from '@vercel/blob';
 import { DuplicateImageError, ForbiddenError, NotFoundError } from '@/src/lib/errors';
 import { safeFetch } from '@/src/lib/http/safe-fetch';
-import { calculatePHash, isDuplicate } from '@/src/lib/image/calculate-phash';
+import { calculatePHash, DUPLICATE_THRESHOLD } from '@/src/lib/image/calculate-phash';
 import { composeLgtmImage } from '@/src/lib/image/compose-lgtm';
 import { validateImage } from '@/src/lib/image/validate-image';
 import { encodeKeysetCursor, type KeysetCursor } from '@/src/lib/pagination/keyset-cursor';
@@ -36,27 +36,6 @@ export interface ListImagesResult {
 // nextCursor を構造的に持たせない (型レベルでページネーション不可を表現)。
 export interface RandomImagesResult {
   images: PublicLgtmImage[];
-}
-
-/**
- * Fisher-Yates シャッフル (非破壊)。表示の多様化が目的なので
- * 暗号強度は不要で `Math.random` で十分。
- */
-function shuffle<T>(items: readonly T[]): T[] {
-  const result = [...items];
-  for (let i = result.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    // noUncheckedIndexedAccess 下では result[i] が T | undefined になる。
-    // i / j は 0..length-1 なので実行時は必ず要素がある。
-    const current = result[i];
-    const swapWith = result[j];
-    if (current === undefined || swapWith === undefined) {
-      continue;
-    }
-    result[i] = swapWith;
-    result[j] = current;
-  }
-  return result;
 }
 
 function toPublic(image: LgtmImage): PublicLgtmImage {
@@ -106,12 +85,13 @@ async function buildLgtmVariant(
   await validateImage(buffer);
 
   const pHash = await calculatePHash(buffer);
-  const existing = excludeImageId
-    ? await imageRepo.listActivePHashesExcept(excludeImageId)
-    : await imageRepo.listActivePHashes();
-  const duplicate = existing.find((entry) => isDuplicate(entry.pHash, pHash));
-  if (duplicate) {
-    throw new DuplicateImageError(duplicate.id);
+  const duplicateId = await imageRepo.findSimilarActiveId({
+    pHash,
+    maxDistance: DUPLICATE_THRESHOLD,
+    excludeId: excludeImageId,
+  });
+  if (duplicateId) {
+    throw new DuplicateImageError(duplicateId);
   }
 
   const composed = await composeLgtmImage(buffer);
@@ -198,7 +178,6 @@ export class ImageService {
     try {
       // 重複判定は「閲覧可能な画像」のみを対象とする (status='active')。
       // 論理削除済み画像は導線上参照できないため、再登録できる方が UX として自然。
-      // 全件突き合わせは 10 万件超で pgvector 移行を検討する (architecture.md 参照)。
       const variant = await buildLgtmVariant(this.imageRepo, this.blob, imageUrl, undefined);
 
       try {
@@ -373,33 +352,18 @@ export class ImageService {
   }
 
   /**
-   * 全 active 画像からサーバーサイドでランダムに最大 `limit` 枚を抽出する。
+   * 全 active 画像からランダムに最大 `limit` 枚を抽出する。
    *
    * 表示中 16 枚のクライアントシャッフルではなく「母集団全体からの抽出」を満たすため、
-   * 全 active id を取得 → サーバーで Fisher-Yates → 先頭 `limit` 件の本体を取得する。
+   * 抽出と並べ替えは DB 側で行う (Issue #379)。
    * `limit` 既定は #108 の共通定数 `LIST_IMAGES_DEFAULT_LIMIT` を参照する。
    *
    * - 総件数が `limit` 以下なら全件をランダム順で返す。
-   * - `findManyActiveByIds` の返却順は不定なため、シャッフル順で再整列して
-   *   表示順そのものをランダム化する。
    * - ページネーション (nextCursor) は持たない (ランダム順と created_at カーソル不整合)。
    */
   async listRandomImages(limit: number = LIST_IMAGES_DEFAULT_LIMIT): Promise<RandomImagesResult> {
-    const ids = await this.imageRepo.listActiveIds();
-    if (ids.length === 0) return { images: [] };
-
-    const sampled = shuffle(ids).slice(0, limit);
-    const records = await this.imageRepo.findManyActiveByIds(sampled);
-
-    // sampled (シャッフル順) を表示順とし、取得行をその順に整列する。
-    // findManyActiveByIds が一部 id を返さなかった場合 (取得と抽出の間に
-    // 論理削除された等) は欠落分を素直に除外する。
-    const byId = new Map(records.map((record) => [record.id, record]));
-    const ordered = sampled
-      .map((id) => byId.get(id))
-      .filter((record): record is LgtmImage => record !== undefined);
-
-    return { images: ordered.map(toPublic) };
+    const records = await this.imageRepo.listRandomActive(limit);
+    return { images: records.map(toPublic) };
   }
 }
 

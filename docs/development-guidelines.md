@@ -369,8 +369,8 @@ CLAUDE.mdの方針に従い、コメントは最小限に留める。
 // redirect: 'error' でSSRF経由のリダイレクトを防止
 const response = await fetch(url, { redirect: 'error' });
 
-// pHash比較は全件走査。10万件超えたらpgvector移行を検討
-const existing = await imageRepository.findAll();
+// 全件取得は max_rows で黙って切り詰められるため、比較は DB 側の RPC で行う
+const duplicateId = await imageRepository.findSimilarActiveId({ pHash, maxDistance });
 
 // ❌ コードを読めばわかることは書かない
 // 画像を取得する

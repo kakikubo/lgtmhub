@@ -208,8 +208,11 @@ describe('FavoriteService.listFavoriteImageIds', () => {
     const { service, favoriteRepo } = createService();
     favoriteRepo.listImageIds.mockResolvedValue(['a', 'b']);
 
-    await expect(service.listFavoriteImageIds(USER_ID)).resolves.toEqual(['a', 'b']);
-    expect(favoriteRepo.listImageIds).toHaveBeenCalledWith(USER_ID);
+    await expect(service.listFavoriteImageIds(USER_ID, ['a', 'b', 'c'])).resolves.toEqual([
+      'a',
+      'b',
+    ]);
+    expect(favoriteRepo.listImageIds).toHaveBeenCalledWith(USER_ID, ['a', 'b', 'c']);
   });
 });
 

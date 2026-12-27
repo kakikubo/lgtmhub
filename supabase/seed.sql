@@ -88,9 +88,9 @@ select
   '5eed0000-0000-4000-8000-000000000000',
   'https://example.com/lgtmhub-seed-' || n || '.png',
   '/default-avatar.svg?fixture=' || n,
-  -- p_hash は POST /api/images の重複判定 (hammingDistance) で必ず比較対象になるため、
+  -- p_hash は POST /api/images の重複判定 (find_similar_lgtm_image) で必ず比較対象になるため、
   -- 長さを src/lib/image/calculate-phash.ts の PHASH_LENGTH (32*32=1024) と一致させ、
-  -- 0/1 のみで構成する。長さが違うと hammingDistance が throw し登録 API が 500 になる。
+  -- 0/1 のみで構成する。長さが違う行は比較対象から外れ、0/1 以外は varbit への変換でエラーになる。
   -- 単色画像の pHash は全ビット '1' (value >= avg) になるので、'1' の繰り返しは使わない
   -- (DUPLICATE_THRESHOLD=10 以内に収まり 409 の誤爆を招く)。
   -- 0/1 交互パターンを n だけずらし、フィクスチャ同士も実画像とも十分離す

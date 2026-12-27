@@ -24,7 +24,7 @@ export function FavoriteButton({
   className?: string;
   variant?: 'text' | 'icon';
 }) {
-  const { favoritedIds, pendingIds, authResolved } = useFavoriteState();
+  const { favoritedIds, pendingIds, authResolved } = useFavoriteState(lgtmImageId);
   const favorited = favoritedIds.has(lgtmImageId);
   const disabled = !authResolved || pendingIds.has(lgtmImageId);
   const label = favorited ? LABEL_REMOVE : LABEL_ADD;
