@@ -46,7 +46,7 @@ jobs:
     # CI ではテーブル制約・トランザクション・SQL 互換性のみを検証する方針。
     services:
       postgres:
-        image: postgres:18
+        image: postgres:19
         env:
           POSTGRES_PASSWORD: postgres
         ports:
