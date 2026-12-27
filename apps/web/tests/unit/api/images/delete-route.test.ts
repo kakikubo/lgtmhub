@@ -6,7 +6,7 @@ const buildImageService = vi.fn();
 const revalidateTag = vi.fn();
 
 vi.mock('next/cache', () => ({
-  revalidateTag: (tag: string) => revalidateTag(tag),
+  revalidateTag: (...args: unknown[]) => revalidateTag(...args),
   // route が HOME_IMAGES_CACHE_TAG を `@/src/services/cache/list-home-images` から
   // import するため、同モジュールが読む next/cache の API をモックする
   cacheTag: vi.fn(),
@@ -81,7 +81,9 @@ describe('DELETE /api/images/[id]', () => {
 
     expect(res.status).toBe(204);
     expect(deleteImage).toHaveBeenCalledWith(VALID_UUID, 'user-1');
-    expect(revalidateTag).toHaveBeenCalledWith('lgtm-images:list');
+    expect(revalidateTag).toHaveBeenCalledWith('lgtm-images:list', 'max');
+    // 詳細ページは古い内容を 1 回も配信しないよう即時破棄する (Issue #43)
+    expect(revalidateTag).toHaveBeenCalledWith(`lgtm-images:detail:${VALID_UUID}`, { expire: 0 });
   });
 
   it('Service が NotFoundError を投げたら 404', async () => {

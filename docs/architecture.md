@@ -246,7 +246,13 @@ Next.js 16 の **Cache Components**（Next.js 15 までの実験的 PPR を安�
   - 無効化は `revalidateTag('lgtm-images:list', 'max')` に委ねる（第2引数のプロファイル必須）
   - `'use cache'` 配下では `cookies()` を呼べないため、Cookie 非依存の `createAnonClient` を採用
   - RLS の `"anyone can view active images"` ポリシーで匿名 SELECT を担保
-- **`cacheComponents` 互換のための準拠**: `export const dynamic = 'force-dynamic'` はグローバルフラグと非互換のため、動的化が必要なルートは `connection()` で明示的に prerender を抑止する（`app/api/images/random/route.ts`）。dynamic なページ（`/images/[id]`・`/images/new`）には `loading.tsx` で Suspense 境界（静的シェル）を用意する
+- **詳細ページ（`app/(site)/images/[id]/`）**: 画像と投稿者をキャッシュし、ページごと保存して使い回す（ISR、Issue #43）
+  - `generateStaticParams` でトップに並ぶ画像だけをビルド時に生成し、それ以外は初回アクセス時に生成する
+  - 画像は `getCachedImageDetail`（`cacheTag('lgtm-images:detail:<id>')` + `cacheLife('max')`）。削除・再生成時は `revalidateTag(tag, { expire: 0 })` で即時破棄し、削除済み画像や消えた Blob の URL を配信しない
+  - 投稿者は `getCachedUploaderProfile`（`cacheLife('hours')`）。表示名・アバターの変更は最大 1 時間ほど遅れて反映される
+  - 閲覧者ごとに変わる削除・再生成ボタンは `ImageViewerActions` に分け、`<Suspense>` でリクエスト時にストリーミングする
+  - DB 障害は `notFound()` に倒さず throw する。404 がページごと保存され、復旧後も残るのを防ぐため
+- **`cacheComponents` 互換のための準拠**: `export const dynamic = 'force-dynamic'` はグローバルフラグと非互換のため、動的化が必要なルートは `connection()` で明示的に prerender を抑止する（`app/api/images/random/route.ts`）。ビルド時に生成しない経路（`/images/new`、未生成の `/images/[id]`）には `loading.tsx` で Suspense 境界（静的シェル）を用意する
 - **proxy 化**: Next.js 16 で `middleware.ts` → `proxy.ts` にリネーム（ファイル名に加え、エクスポート関数名も `middleware` → `proxy` に変更）。`proxy.ts` は Node.js runtime 前提で `runtime: 'edge'` 指定は非対応（エラー）。本プロジェクトの `@supabase/ssr` `createServerClient` は Node.js runtime デフォルトで影響なし
 
 > 本番計測（2026-06-09, `hnd1`）: `x-nextjs-prerender: 1` / `x-vercel-cache: HIT` で静的シェルのエッジ配信を確認。LCP 中央値 89ms・TTFB（エッジ HIT）10〜70ms・CLS 0.00 と Core Web Vitals はすべて Good 圏内（Issue #54 完了）。

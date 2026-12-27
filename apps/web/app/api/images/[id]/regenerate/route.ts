@@ -13,6 +13,7 @@ import {
 } from '@/src/lib/errors';
 import { createClient } from '@/src/lib/supabase/server';
 import { regenerateImageRequestSchema } from '@/src/lib/validation/image';
+import { imageDetailCacheTag } from '@/src/services/cache/get-image-detail';
 import { HOME_IMAGES_CACHE_TAG } from '@/src/services/cache/list-home-images';
 import { buildImageService } from '@/src/services/image-service';
 import { buildRateLimitService } from '@/src/services/rate-limit-service';
@@ -54,6 +55,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     );
 
     revalidateTag(HOME_IMAGES_CACHE_TAG, 'max');
+    // 古い詳細ページを 1 回も配信しないよう即時破棄する
+    revalidateTag(imageDetailCacheTag(parsedParams.data.id), { expire: 0 });
 
     // 監査ログ: 誰が どの画像を いつ 再生成したか (URL は変更有無だけ記録して PII を最小化)
     console.info('[POST /api/images/[id]/regenerate] regenerated', {
