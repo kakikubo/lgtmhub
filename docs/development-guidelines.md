@@ -876,7 +876,7 @@ CI の Supabase Local は空 DB で起動するため **全テストが何もア
 | ジョブ | 主な内容 | 設計意図 |
 |--------|---------|---------|
 | `lint-and-typecheck` | `pnpm run check` / `pnpm run typecheck` / `pnpm run lint:md` | lint 系のゲートを 1 ジョブに集約 |
-| `test` | `pnpm run test:coverage` → Codecov へアップロード | unit + integration を 1 パスで実行しカバレッジ閾値をゲートにする。DB は Supabase CLI ではなく素の Postgres サービスコンテナ（RLS の検証はローカルの Supabase Local で行う） |
+| `test` | `pnpm run test:coverage` → Codecov へアップロード | unit + integration を 1 パスで実行しカバレッジ閾値をゲートにする。DB は起動しない。実 DB（制約・RLS・RPC）を通す検証は Supabase Local を起動する `e2e` ジョブが受け持つ |
 | `e2e` | `supabase start` → `pnpm run build` → `pnpm run test:e2e` | 本物の Supabase スタックを Docker で起動し実 DB を叩く。`NEXT_PUBLIC_*` は build 時にインライン化されるため `pnpm run build` の前に `$GITHUB_ENV` 経由で注入する |
 | `security` | `pnpm audit --audit-level high` | High 以上の脆弱性で失敗 |
 

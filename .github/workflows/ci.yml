@@ -40,17 +40,9 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # 設計意図: CI 上では Supabase CLI(Docker)の起動コストを避け、
-    # 統合テストの DB 接続先として素の Postgres コンテナを使用する。
-    # RLS ポリシーの検証はローカル開発時の `pnpm run db:start`(Supabase Local)で行い、
-    # CI ではテーブル制約・トランザクション・SQL 互換性のみを検証する方針。
-    services:
-      postgres:
-        image: postgres:19
-        env:
-          POSTGRES_PASSWORD: postgres
-        ports:
-          - 5432:5432
+    # 設計意図: このジョブは DB を起動しない。repository / service / route handler は
+    # Supabase クライアントをモックした unit テストで検証し、実 DB (制約・RLS・RPC) は
+    # Supabase Local を起動する e2e ジョブが受け持つ (Issue #384)。
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
