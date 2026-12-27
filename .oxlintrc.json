@@ -87,7 +87,6 @@
   "ignorePatterns": [
     "apps/web/components/ui/",
     "apps/web/src/types/database.types.ts",
-    "apps/web/next-env.d.ts",
-    "**/.claude/worktrees/"
+    "apps/web/next-env.d.ts"
   ]
 }

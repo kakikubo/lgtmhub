@@ -14,7 +14,6 @@
   "singleAttributePerLine": false,
   "ignorePatterns": [
     "supabase/migrations/",
-    "**/.claude/worktrees/",
     "apps/web/src/types/database.types.ts",
     "apps/web/next-env.d.ts",
     "apps/web/components/ui/",
