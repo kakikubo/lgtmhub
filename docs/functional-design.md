@@ -383,7 +383,7 @@ POST /api/images/:id/regenerate
 2. `safeFetch` → `validateImage` → `calculatePHash` → 重複判定（**自レコード ID を除外**）→ `composeLgtmImage` → 新 Blob キーで `put`。
 3. `updateAfterRegenerate` で DB を更新（`image_url`, `p_hash`, `width`, `height`, `file_size_bytes`, `is_animated`, `updated_at` を必ず、`original_url` は差し替え時のみ）。失敗時は新 Blob を best-effort `del` してロールバック。
 4. 更新成功後、旧 Blob を best-effort `del`（失敗時は warning ログを残し、日次クリーンアップに委ねる）。
-5. `revalidateTag(HOME_IMAGES_CACHE_TAG, 'max')` で一覧・詳細のキャッシュを破棄。
+5. `revalidateTag(HOME_IMAGES_CACHE_TAG, 'max')` で一覧、`revalidateTag(imageDetailCacheTag(id), { expire: 0 })` で詳細のキャッシュを破棄。
 6. `console.info` で `requesterId` / `imageId` / `urlChanged` / `previousImageUrl` / `newImageUrl` を監査ログ出力（監査カラムは追加しない）。
 
 **日次アップロード上限は加算しない**（新規投稿ではなく既存の作り直しのため）。同一管理者から 60 秒間に 5 回を超える再生成は 429（`Retry-After: 60`）。

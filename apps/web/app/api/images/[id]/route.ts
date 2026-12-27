@@ -3,6 +3,7 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { AppError, ForbiddenError, NotFoundError, UnauthorizedError } from '@/src/lib/errors';
 import { createClient } from '@/src/lib/supabase/server';
+import { imageDetailCacheTag } from '@/src/services/cache/get-image-detail';
 import { HOME_IMAGES_CACHE_TAG } from '@/src/services/cache/list-home-images';
 import { buildImageService } from '@/src/services/image-service';
 
@@ -30,6 +31,8 @@ export async function DELETE(
     const service = buildImageService(supabase);
     await service.deleteImage(parsed.data.id, user.id);
     revalidateTag(HOME_IMAGES_CACHE_TAG, 'max');
+    // 古い詳細ページを 1 回も配信しないよう即時破棄する
+    revalidateTag(imageDetailCacheTag(parsed.data.id), { expire: 0 });
     return new NextResponse(null, { status: 204 });
   } catch (err) {
     if (err instanceof NotFoundError) {

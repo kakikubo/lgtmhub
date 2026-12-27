@@ -15,7 +15,7 @@ const revalidateTag = vi.fn();
 const consumeRegenerate = vi.fn();
 
 vi.mock('next/cache', () => ({
-  revalidateTag: (tag: string) => revalidateTag(tag),
+  revalidateTag: (...args: unknown[]) => revalidateTag(...args),
   cacheTag: vi.fn(),
   cacheLife: vi.fn(),
 }));
@@ -127,7 +127,9 @@ describe('POST /api/images/[id]/regenerate', () => {
       undefined,
       expect.any(Object),
     );
-    expect(revalidateTag).toHaveBeenCalledWith('lgtm-images:list');
+    expect(revalidateTag).toHaveBeenCalledWith('lgtm-images:list', 'max');
+    // 詳細ページは古い内容を 1 回も配信しないよう即時破棄する (Issue #43)
+    expect(revalidateTag).toHaveBeenCalledWith(`lgtm-images:detail:${VALID_UUID}`, { expire: 0 });
     expect(consoleInfoSpy).toHaveBeenCalled();
 
     const json = await (res as Response).json();
