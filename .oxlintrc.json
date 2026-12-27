@@ -1,0 +1,95 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["eslint", "typescript", "unicorn", "oxc", "react", "nextjs", "jsx-a11y"],
+  "categories": {
+    "correctness": "error"
+  },
+  "options": {
+    "reportUnusedDisableDirectives": "error"
+  },
+  // correctness に含まれないルールのうち、プロジェクト規約と一般的な推奨に必要なものを個別に有効にする
+  "rules": {
+    "eslint/eqeqeq": [
+      "error",
+      "always",
+      {
+        "null": "ignore"
+      }
+    ],
+    "eslint/no-var": "error",
+    "eslint/prefer-const": "error",
+    "eslint/prefer-template": "error",
+    "eslint/prefer-exponentiation-operator": "error",
+    "eslint/default-case-last": "error",
+    "eslint/no-fallthrough": "error",
+    "eslint/no-case-declarations": "error",
+    "eslint/no-redeclare": "error",
+    "eslint/no-inner-declarations": "error",
+    "eslint/no-constructor-return": "error",
+    "eslint/no-self-compare": "error",
+    "eslint/no-prototype-builtins": "error",
+    "eslint/no-proto": "error",
+    "eslint/no-script-url": "error",
+    "eslint/no-label-var": "error",
+    "eslint/no-template-curly-in-string": "error",
+    "eslint/no-sequences": "error",
+    "eslint/no-empty": "error",
+    "eslint/no-regex-spaces": "error",
+    "eslint/no-useless-constructor": "error",
+    "eslint/no-unneeded-ternary": "error",
+    "eslint/prefer-rest-params": "error",
+    "eslint/prefer-arrow-callback": "error",
+    "eslint/prefer-regex-literals": "error",
+    "typescript/no-explicit-any": "error",
+    "typescript/consistent-type-imports": [
+      "error",
+      {
+        "disallowTypeAnnotations": false
+      }
+    ],
+    "typescript/no-empty-interface": "error",
+    "typescript/no-empty-object-type": "error",
+    "typescript/no-unsafe-function-type": "error",
+    "typescript/ban-ts-comment": [
+      "error",
+      {
+        "ts-ignore": true,
+        "ts-expect-error": false,
+        "ts-nocheck": false
+      }
+    ],
+    "typescript/no-namespace": "error",
+    "typescript/prefer-literal-enum-member": "error",
+    "unicorn/prefer-node-protocol": "error",
+    "unicorn/no-static-only-class": "error",
+    "unicorn/no-useless-switch-case": "error",
+    "unicorn/no-document-cookie": "error",
+    "unicorn/prefer-date-now": "error",
+    "oxc/no-accumulating-spread": "error",
+    "oxc/no-const-enum": "error",
+    "react/rules-of-hooks": "error",
+    "react/no-array-index-key": "error",
+    "react/button-has-type": "error",
+    "react/no-unknown-property": "error",
+    "react/jsx-no-target-blank": "error",
+    "react/jsx-no-comment-textnodes": "error",
+    "react/jsx-no-useless-fragment": "error",
+    "react/no-danger": "error"
+  },
+  "overrides": [
+    {
+      "files": ["apps/web/tests/**"],
+      "rules": {
+        // Supabase クエリビルダーのモックが thenable のため
+        "unicorn/no-thenable": "off",
+        "unicorn/no-new-array": "off"
+      }
+    }
+  ],
+  "ignorePatterns": [
+    "apps/web/components/ui/",
+    "apps/web/src/types/database.types.ts",
+    "apps/web/next-env.d.ts",
+    "**/.claude/worktrees/"
+  ]
+}

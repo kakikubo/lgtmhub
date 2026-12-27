@@ -32,7 +32,7 @@ function buildRequest(body: unknown) {
 describe('POST /api/auth/test-signin', () => {
   it('E2E_TEST_MODE が true 以外のときは 403 を返す', async () => {
     const { POST } = await import('@/app/api/auth/test-signin/route');
-    // biome-ignore lint/suspicious/noExplicitAny: NextRequest 互換のためのテストキャスト
+    // oxlint-disable-next-line typescript/no-explicit-any -- NextRequest 互換のためのテストキャスト
     const res = await POST(buildRequest({ email: 'a@example.com', password: 'pw' }) as any);
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({ error: 'forbidden' });
@@ -43,7 +43,7 @@ describe('POST /api/auth/test-signin', () => {
     process.env.E2E_TEST_MODE = 'true';
 
     const { POST } = await import('@/app/api/auth/test-signin/route');
-    // biome-ignore lint/suspicious/noExplicitAny: NextRequest 互換のためのテストキャスト
+    // oxlint-disable-next-line typescript/no-explicit-any -- NextRequest 互換のためのテストキャスト
     const res = await POST(buildRequest({ email: 'not-an-email' }) as any);
     expect(res.status).toBe(400);
     expect(signInWithPassword).not.toHaveBeenCalled();
@@ -58,7 +58,7 @@ describe('POST /api/auth/test-signin', () => {
 
     const { POST } = await import('@/app/api/auth/test-signin/route');
     const res = await POST(
-      // biome-ignore lint/suspicious/noExplicitAny: NextRequest 互換のためのテストキャスト
+      // oxlint-disable-next-line typescript/no-explicit-any -- NextRequest 互換のためのテストキャスト
       buildRequest({ email: 'e2e@example.com', password: 'secret-pw' }) as any,
     );
 
@@ -79,7 +79,7 @@ describe('POST /api/auth/test-signin', () => {
 
     const { POST } = await import('@/app/api/auth/test-signin/route');
     const res = await POST(
-      // biome-ignore lint/suspicious/noExplicitAny: NextRequest 互換のためのテストキャスト
+      // oxlint-disable-next-line typescript/no-explicit-any -- NextRequest 互換のためのテストキャスト
       buildRequest({ email: 'e2e@example.com', password: 'wrong' }) as any,
     );
 
@@ -97,7 +97,7 @@ describe('POST /api/auth/test-signin', () => {
 
     const { POST } = await import('@/app/api/auth/test-signin/route');
     const res = await POST(
-      // biome-ignore lint/suspicious/noExplicitAny: NextRequest 互換のためのテストキャスト
+      // oxlint-disable-next-line typescript/no-explicit-any -- NextRequest 互換のためのテストキャスト
       buildRequest({ email: 'e2e@example.com', password: 'pw' }) as any,
     );
 
@@ -109,7 +109,7 @@ describe('POST /api/auth/test-signin', () => {
     process.env.VERCEL_ENV = 'production';
 
     const { POST } = await import('@/app/api/auth/test-signin/route');
-    // biome-ignore lint/suspicious/noExplicitAny: NextRequest 互換のためのテストキャスト
+    // oxlint-disable-next-line typescript/no-explicit-any -- NextRequest 互換のためのテストキャスト
     const res = await POST(buildRequest({ email: 'e2e@example.com', password: 'pw' }) as any);
 
     expect(res.status).toBe(403);
@@ -127,7 +127,7 @@ describe('POST /api/auth/test-signin', () => {
 
     const { POST } = await import('@/app/api/auth/test-signin/route');
     const res = await POST(
-      // biome-ignore lint/suspicious/noExplicitAny: NextRequest 互換のためのテストキャスト
+      // oxlint-disable-next-line typescript/no-explicit-any -- NextRequest 互換のためのテストキャスト
       buildRequest({ email: 'e2e@example.com', password: 'secret-pw' }) as any,
     );
 
@@ -150,7 +150,7 @@ describe('POST /api/auth/test-signin', () => {
     try {
       const { POST } = await import('@/app/api/auth/test-signin/route');
       const res = await POST(
-        // biome-ignore lint/suspicious/noExplicitAny: NextRequest 互換のためのテストキャスト
+        // oxlint-disable-next-line typescript/no-explicit-any -- NextRequest 互換のためのテストキャスト
         buildRequest({ email: 'e2e@example.com', password: 'secret-pw' }) as any,
       );
 
