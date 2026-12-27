@@ -75,6 +75,40 @@ describe('ImageRegisterForm', () => {
     expect(push).not.toHaveBeenCalled();
   });
 
+  it('409 なら既存画像の詳細ページへのリンクを表示し、再送信で消す', async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(409, { error: '同じ画像が登録済みです', existingImageId: 'img-existing' }),
+    );
+    render(<ImageRegisterForm />);
+    type('https://example.com/cat.png');
+
+    await submit();
+
+    expect(screen.getByTestId('image-register-error')).toHaveTextContent(
+      '同じ画像がすでに登録されています',
+    );
+    expect(screen.getByRole('link', { name: '既存の画像を見る' })).toHaveAttribute(
+      'href',
+      '/images/img-existing',
+    );
+
+    fetchMock.mockRejectedValueOnce(new Error('network'));
+    await submit();
+
+    expect(screen.queryByRole('link', { name: '既存の画像を見る' })).not.toBeInTheDocument();
+  });
+
+  it('409 でも existingImageId が無ければリンクを出さない', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(409, { error: '同じ画像が登録済みです' }));
+    render(<ImageRegisterForm />);
+    type('https://example.com/cat.png');
+
+    await submit();
+
+    expect(screen.getByTestId('image-register-error')).toBeInTheDocument();
+    expect(screen.queryByTestId('image-register-existing-link')).not.toBeInTheDocument();
+  });
+
   it('通信例外時はフォールバックメッセージを出す', async () => {
     fetchMock.mockRejectedValue(new Error('network'));
     render(<ImageRegisterForm />);
