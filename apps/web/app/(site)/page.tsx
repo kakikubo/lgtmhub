@@ -1,10 +1,16 @@
 import { Suspense } from 'react';
+import { AuthErrorNotice } from '@/components/auth-error-notice';
 import { HomeContent } from '@/components/home-content';
 import { ImageGridSkeleton } from '@/components/image-grid-skeleton';
 
 export default function HomePage() {
   return (
     <section className="mx-auto max-w-6xl px-4 py-8 space-y-6">
+      {/* useSearchParams は静的シェルに含められないため Suspense で分離する */}
+      <Suspense fallback={null}>
+        <AuthErrorNotice />
+      </Suspense>
+
       <header className="space-y-3 py-2">
         <h1 className="text-4xl md:text-6xl font-bold tracking-tight leading-tight">
           Make every LGTM count.
