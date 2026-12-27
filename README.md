@@ -140,11 +140,11 @@ pnpm run test:e2e
 
 （`start` が書く `apps/web/.env.local` には `E2E_TEST_MODE` を含めない。）
 
-### コミット時の自動チェック (lefthook + Biome)
+### コミット時の自動チェック (lefthook + oxlint / oxfmt)
 
-`pnpm install` 後、`prepare` スクリプト(`lefthook install`)により `.git/hooks/pre-commit` が配置されます。`git commit` 時にステージ済みのファイル(`*.{js,jsx,ts,tsx,json,jsonc,css}`)に対して `biome check --write` が走り、整形差分の再ステージと lint エラー時のコミット中断を自動で行います。
+`pnpm install` 後、`prepare` スクリプト(`lefthook install`)により `.git/hooks/pre-commit` が配置されます。`git commit` 時にステージ済みのファイル(`*.{js,jsx,ts,tsx,json,jsonc,css}`)に対して `oxlint --fix` と `oxfmt` が順に走り、整形差分の再ステージと lint エラー時のコミット中断を自動で行います。
 
-Biome は `./node_modules/.bin/biome` を直接実行するため、pnpm や Node.js のバージョンに左右されません。事前に `pnpm install` で依存関係を入れておいてください。
+oxlint / oxfmt は `./node_modules/.bin/` から直接実行するため、pnpm や Node.js のバージョンに左右されません。事前に `pnpm install` で依存関係を入れておいてください。
 
 既存フック(`core.hooksPath` を独自設定している場合など)との競合解消手順は [`docs/development-guidelines.md`](./docs/development-guidelines.md#フォーマット規約) を参照してください。
 

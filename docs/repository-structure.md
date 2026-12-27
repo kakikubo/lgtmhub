@@ -52,10 +52,11 @@ lgtmhub/
 ├── .npmrc                      # pnpm の挙動設定
 ├── .coderabbit.yaml            # CodeRabbit レビュー設定
 ├── .markdownlint-cli2.jsonc    # markdownlint 設定（docs/ の Markdown lint）
-├── biome.json                  # Biome (Linter + Formatter) 設定（リポジトリ全体）
+├── .oxlintrc.json              # oxlint (Linter) 設定（リポジトリ全体）
+├── .oxfmtrc.json               # oxfmt (Formatter) 設定（リポジトリ全体）
 ├── codecov.yml                 # Codecov のカバレッジ設定
 ├── dangerfile.js               # Danger スクリプト（PRの大きさの目安チェック）
-├── lefthook.yml                # Git hooks（コミット時の Biome 実行）
+├── lefthook.yml                # Git hooks（コミット時の oxlint / oxfmt 実行）
 ├── package.json                # workspace ルート（共通ツールと apps/web への委譲スクリプト）
 ├── pnpm-lock.yaml
 ├── pnpm-workspace.yaml         # workspace の範囲、allowBuilds / minimumReleaseAge / overrides
@@ -455,7 +456,7 @@ tests/
 
 | ファイル | 役割 |
 |---------|------|
-| `package.json`（ルート） | workspace ルート。biome / lefthook / danger / markdownlint / supabase CLI と、`pnpm --filter @lgtmhub/web` への委譲スクリプトを持つ |
+| `package.json`（ルート） | workspace ルート。oxlint / oxfmt / lefthook / danger / markdownlint / supabase CLI と、`pnpm --filter @lgtmhub/web` への委譲スクリプトを持つ |
 | `apps/web/package.json` | `@lgtmhub/web`。アプリの依存と next / vitest / playwright のスクリプト |
 | `next.config.ts` | Next.js設定（画像ドメイン許可、`outputFileTracingRoot` は monorepo ルート 等） |
 | `next-env.d.ts` | Next.js が自動生成する型参照ファイル（編集禁止、コミット対象） |
@@ -463,11 +464,12 @@ tests/
 | `tsconfig.json` | TypeScript設定（`@/*` パスエイリアス、`strict`、`noUncheckedIndexedAccess`） |
 | `vitest.config.ts` | Vitestテスト設定 |
 | `playwright.config.ts` | Playwrightテスト設定 |
-| `biome.json` | Biome (Linter + Formatter) 設定 |
+| `.oxlintrc.json` | oxlint (Linter) 設定 |
+| `.oxfmtrc.json` | oxfmt (Formatter) 設定 |
 | `.markdownlint-cli2.jsonc` | markdownlint 設定（`docs/**/*.md` を検査。CI と CodeRabbit が共有） |
 | `postcss.config.mjs` | Tailwind CSS 4.x の PostCSS プラグイン設定 |
 | `components.json` | shadcn/ui CLI の生成設定（`components/ui/` の出力先・エイリアス） |
-| `lefthook.yml` | Git hooks 設定（コミット時に Biome を実行） |
+| `lefthook.yml` | Git hooks 設定（コミット時に oxlint / oxfmt を実行） |
 | `pnpm-workspace.yaml` | workspace の範囲（`apps/*`）、pnpm の `allowBuilds` / `minimumReleaseAge`（24h）/ `overrides` 等の設定 |
 | `vercel.json` | Vercel のビルド・関数設定 |
 | `codecov.yml` | Codecov のカバレッジ集計・ステータス設定 |
@@ -680,25 +682,9 @@ tmp/
 
 `node_modules/` `.next` `coverage` `*.tsbuildinfo` 等の一般的な除外はテンプレート由来。正典は `.gitignore` 本体とする。
 
-### Biome の除外設定
+### oxlint / oxfmt の除外設定
 
-`biome.json` の `files.includes` (negation パターン) で指定する。
+`.oxlintrc.json` と `.oxfmtrc.json` の `ignorePatterns` で指定する。どちらも `.gitignore` を尊重するので、`node_modules/` や `.next/` は書かない。
 
-```json
-{
-  "files": {
-    "includes": [
-      "**",
-      "!**/node_modules/",
-      "!**/.next/",
-      "!supabase/migrations/",
-      "!**/coverage/",
-      "!**/playwright-report/",
-      "!**/test-results/",
-      "!**/.claude/worktrees",
-      "!apps/web/src/types/database.types.ts",
-      "!apps/web/next-env.d.ts"
-    ]
-  }
-}
-```
+- 共通: 生成物（`database.types.ts`、`next-env.d.ts`、shadcn の `components/ui/`）と `.claude/worktrees/`
+- oxfmt のみ: `supabase/migrations/`、Markdown、YAML、TOML
