@@ -48,8 +48,8 @@
       "matchPackageNames": ["supabase", "@supabase/**"]
     },
     {
-      "groupName": "biome",
-      "matchPackageNames": ["@biomejs/**"]
+      "groupName": "oxc",
+      "matchPackageNames": ["oxlint", "oxfmt"]
     },
     {
       "groupName": "vitest",

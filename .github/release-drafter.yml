@@ -77,7 +77,8 @@ autolabeler:
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'apps/web/tsconfig.json'
-      - 'biome.json'
+      - '.oxlintrc.json'
+      - '.oxfmtrc.json'
       - 'apps/web/postcss.config.mjs'
   - label: supabase
     files:
