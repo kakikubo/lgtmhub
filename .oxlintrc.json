@@ -47,7 +47,6 @@
         "disallowTypeAnnotations": false
       }
     ],
-    "typescript/no-empty-interface": "error",
     "typescript/no-empty-object-type": "error",
     "typescript/no-unsafe-function-type": "error",
     "typescript/ban-ts-comment": [
@@ -81,8 +80,7 @@
       "files": ["apps/web/tests/**"],
       "rules": {
         // Supabase クエリビルダーのモックが thenable のため
-        "unicorn/no-thenable": "off",
-        "unicorn/no-new-array": "off"
+        "unicorn/no-thenable": "off"
       }
     }
   ],

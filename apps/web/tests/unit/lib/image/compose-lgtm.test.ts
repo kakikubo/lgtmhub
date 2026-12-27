@@ -40,7 +40,7 @@ async function makeAnimatedGif(
   // pageHeight は raw 入力側に指定し、delay は frameCount 個用意する
   // (sharp の GifOptions は pageHeight を持たない / delay 長さがフレーム数と
   // 一致しないと隣接同一とみなされ pages がマージされることがある)。
-  const delays = new Array(frameCount).fill(100);
+  const delays = Array.from({ length: frameCount }, () => 100);
   return sharp(stripe, {
     raw: { width: frameWidth, height: frameHeight * frameCount, channels, pageHeight: frameHeight },
   })
@@ -78,7 +78,7 @@ async function makeAnimatedWebp(
       stripe[offset + 2] = (i * 5) % 240;
     }
   }
-  const delays = new Array(frameCount).fill(100);
+  const delays = Array.from({ length: frameCount }, () => 100);
   return sharp(stripe, {
     raw: { width: frameWidth, height: frameHeight * frameCount, channels, pageHeight: frameHeight },
   })

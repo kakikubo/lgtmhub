@@ -685,6 +685,3 @@ tmp/
 ### oxlint / oxfmt の除外設定
 
 `.oxlintrc.json` と `.oxfmtrc.json` の `ignorePatterns` で指定する。どちらも `.gitignore` を尊重するので、`node_modules/` や `.next/` は書かない。
-
-- 共通: 生成物（`database.types.ts`、`next-env.d.ts`、shadcn の `components/ui/`）と `.claude/worktrees/`
-- oxfmt のみ: `supabase/migrations/`、Markdown、YAML、TOML

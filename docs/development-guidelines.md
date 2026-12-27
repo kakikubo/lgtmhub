@@ -407,7 +407,6 @@ lint は `.oxlintrc.json`、format は `.oxfmtrc.json` を正とする。JS / TS
 - 抑制は `// oxlint-disable-next-line <ルール> -- <理由>` と書く。不要になった抑制コメントはエラーになる
 - CSS と JSON は lint しない（format のみ）
 - 変更前に `pnpm run check` をローカル実行する。自動修正は `pnpm run lint --fix` と `pnpm run format` で適用できる
-- `pnpm run lint`（`oxlint .`）は lint のみの確認用として残す
 
 CI で `pnpm run check`（lint + format）を実行し、エラー検出時は失敗扱いとする。
 
