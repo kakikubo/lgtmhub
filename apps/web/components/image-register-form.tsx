@@ -17,6 +17,7 @@ export function ImageRegisterForm() {
   const [status, setStatus] = useState<FormStatus>('idle');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [showReloginLink, setShowReloginLink] = useState(false);
+  const [existingImageId, setExistingImageId] = useState<string | null>(null);
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -24,6 +25,7 @@ export function ImageRegisterForm() {
 
     setErrorMessage(null);
     setShowReloginLink(false);
+    setExistingImageId(null);
 
     const trimmed = imageUrl.trim();
     const validated = createImageRequestSchema.safeParse({ imageUrl: trimmed });
@@ -60,8 +62,7 @@ export function ImageRegisterForm() {
       const mapped = mapCreateImageError(res.status, json);
       setErrorMessage(mapped.message);
       if (mapped.needsRelogin) setShowReloginLink(true);
-      // mapped.existingImageId は 409 のときに取れるが、/images/[id] が未実装の本 PR では使わない。
-      // 詳細ページ実装時に「既存画像を見る」リンクとして state 化する
+      setExistingImageId(mapped.existingImageId ?? null);
     } catch {
       setErrorMessage(CREATE_IMAGE_FALLBACK_MESSAGE);
     } finally {
@@ -107,6 +108,18 @@ export function ImageRegisterForm() {
               {' '}
               <Link href="/?auth_error=login_required" className="underline hover:text-red-800">
                 トップへ戻る
+              </Link>
+            </>
+          ) : null}
+          {existingImageId ? (
+            <>
+              {' '}
+              <Link
+                href={`/images/${existingImageId}`}
+                data-testid="image-register-existing-link"
+                className="underline hover:text-red-800"
+              >
+                既存の画像を見る
               </Link>
             </>
           ) : null}
