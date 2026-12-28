@@ -63,7 +63,8 @@ jobs:
         run: supabase migration list --linked
 
       - name: Push migrations
-        run: supabase db push --linked
+        # 非対話実行では --yes が無いと、未適用の migration があるときに確認待ちのまま失敗する。
+        run: supabase db push --linked --yes
 
       # config.toml (Auth など) をリモートへ反映する。
       # linked 先に一致する [remotes.<name>] ブロックが project_id 一致で適用される。

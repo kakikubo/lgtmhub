@@ -926,7 +926,7 @@ Markdown lint（`pnpm run lint:md`）は独立ジョブにせず `lint-and-typec
 `.github/workflows/supabase-preview-migrate.yml` で、`apply-preview-migration` ラベルが付いた PR の HEAD を Preview Supabase (`mdnyanwprgtqscugnjif`) に即時 push する。main マージを待たずに Vercel Preview で DB schema を含めた動作確認をするための経路。
 
 - トリガー: `pull_request: { types: [labeled, synchronize, reopened], paths: ['supabase/migrations/**', 'supabase/config.toml'] }`
-- 動作: 既存の `_supabase-push.yml` を `remote_name: preview` + `ref: <PR HEAD sha>` で呼び出し、`supabase db push --linked` と `supabase config push --yes` を実行する
+- 動作: 既存の `_supabase-push.yml` を `remote_name: preview` + `ref: <PR HEAD sha>` で呼び出し、`supabase db push --linked --yes` と `supabase config push --yes` を実行する
 - 必要な GitHub Secrets: `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PREVIEW_PROJECT_REF`, `SUPABASE_PREVIEW_DB_PASSWORD`, `SUPABASE_PREVIEW_GITHUB_OAUTH_CLIENT_ID`, `SUPABASE_PREVIEW_GITHUB_OAUTH_CLIENT_SECRET` (既存)
 - prod (`lgtm2`) には一切影響しない (preview project_ref のみを使う)
 
