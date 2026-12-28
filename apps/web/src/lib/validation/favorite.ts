@@ -52,8 +52,24 @@ export const listFavoritesResponseSchema = z.object({
 
 export type ListFavoritesResponse = z.infer<typeof listFavoritesResponseSchema>;
 
-// GET /api/favorites/ids のレスポンス。
-// 一覧カード / 詳細ページのハートの初期状態を決めるためにクライアントが 1 度だけ取得する。
+// GET /api/favorites/ids で一度に問い合わせられる画像数。
+// UUID 50 件で URL は約 2KB に収まる。クライアントはこの件数ごとに分割して呼ぶ。
+export const FAVORITE_IDS_MAX = 50;
+
+// GET /api/favorites/ids のクエリ。?imageIds=<uuid>,<uuid>
+export const favoriteImageIdsQuerySchema = z.object({
+  imageIds: z
+    .string('imageIds は必須です')
+    .transform((value) => value.split(','))
+    .pipe(
+      z
+        .array(z.guid('画像 ID が不正です'))
+        .max(FAVORITE_IDS_MAX, `imageIds は ${FAVORITE_IDS_MAX} 件以下で指定してください`),
+    ),
+});
+
+// GET /api/favorites/ids のレスポンス。指定した画像のうちお気に入り済みの ID だけを返す。
+// 一覧カード / 詳細ページのハートの初期状態を決めるためにクライアントが取得する。
 export const favoriteImageIdsResponseSchema = z.object({
   lgtmImageIds: z.array(z.string()),
 });

@@ -224,7 +224,7 @@ Presentation → API → Service → Data
 
 | 想定データ量 | 対応 |
 |-------------|------|
-| LGTM画像 1万件まで | 現構成のまま（pHash全件突き合わせは数十ms以内） |
+| LGTM画像 1万件まで | 現構成のまま（pHash の全件突き合わせは RPC `find_similar_lgtm_image` で DB 側に寄せる。ローカル実測で 1 万件 約 130ms） |
 | LGTM画像 10万件以上 | pgvectorに移行してハミング距離検索を高速化 |
 | ユーザー 1万人 | 現構成のまま（Supabase無料枠の範囲内） |
 | Vercel Blob 1GB超 | 有料プランへ移行 or 古い画像のアーカイブ戦略を策定 |

@@ -1,8 +1,8 @@
 'use client';
 
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { signInWithGithub } from '@/src/lib/auth/actions';
-import { favoriteImageIdsResponseSchema } from '@/src/lib/validation/favorite';
+import { FAVORITE_IDS_MAX, favoriteImageIdsResponseSchema } from '@/src/lib/validation/favorite';
 
 const TOAST_DURATION_MS = 4000;
 const ERROR_MESSAGE = 'お気に入りの更新に失敗しました。時間をおいて再度お試しください';
@@ -10,7 +10,7 @@ const ERROR_MESSAGE = 'お気に入りの更新に失敗しました。時間を
 export interface FavoriteState {
   /** お気に入り済みの画像 ID。ID 取得の完了前は空 (= 全て輪郭ハート) */
   favoritedIds: ReadonlySet<string>;
-  /** 通信中の画像 ID。二重送信の抑止に使う */
+  /** 状態の取得中 / 更新中の画像 ID。確定するまでボタンを操作不能にする */
   pendingIds: ReadonlySet<string>;
   /** ログイン状態が判明したか。判明するまでボタンは操作不能にする */
   authResolved: boolean;
@@ -28,8 +28,8 @@ export interface FavoriteState {
  * ストアをモジュールに置き `useSyncExternalStore` で購読すれば、ツリーに
  * ラッパーを一切挿さずに済むためこの問題が原理的に発生しない。
  *
- * サーバー上ではこのモジュールの状態は初期値のまま動かない (`ensureLoaded` は
- * ブラウザでしか走らない) ため、リクエスト間でユーザーのデータが漏れることはない。
+ * サーバー上ではこのモジュールの状態は初期値のまま動かない (`requestStatus` は
+ * effect からしか呼ばれない) ため、リクエスト間でユーザーのデータが漏れることはない。
  */
 const INITIAL_STATE: FavoriteState = Object.freeze({
   favoritedIds: new Set<string>(),
@@ -41,7 +41,12 @@ const INITIAL_STATE: FavoriteState = Object.freeze({
 
 let state: FavoriteState = INITIAL_STATE;
 const listeners = new Set<() => void>();
-let loadStarted = false;
+/** 状態を問い合わせ済み (または問い合わせ中) の画像 ID */
+const requestedIds = new Set<string>();
+/** 次の microtask でまとめて問い合わせる画像 ID */
+const queuedIds = new Set<string>();
+/** 401 を受けたか。未ログインと分かったら以降の問い合わせを省く */
+let unauthorized = false;
 let toastTimerId: number | null = null;
 
 function emit(): void {
@@ -53,14 +58,24 @@ function setState(patch: Partial<FavoriteState>): void {
   emit();
 }
 
-function withId(source: ReadonlySet<string>, id: string, present: boolean): Set<string> {
+function withIds(
+  source: ReadonlySet<string>,
+  ids: readonly string[],
+  present: boolean,
+): Set<string> {
   const next = new Set(source);
-  if (present) {
-    next.add(id);
-  } else {
-    next.delete(id);
+  for (const id of ids) {
+    if (present) {
+      next.add(id);
+    } else {
+      next.delete(id);
+    }
   }
   return next;
+}
+
+function withId(source: ReadonlySet<string>, id: string, present: boolean): Set<string> {
+  return withIds(source, [id], present);
 }
 
 /**
@@ -75,34 +90,56 @@ async function discardBody(res: Response): Promise<void> {
 }
 
 /**
- * お気に入り済み画像 ID を 1 度だけ取得する。
+ * 描画されたハートの登録状態を問い合わせる。
  *
  * トップの一覧は 'use cache' で匿名キャッシュされ、「もっと読み込む」「ランダム表示」は
  * クライアント fetch でカードを増やすため、サーバー側でユーザー固有のハート状態を
- * 埋め込めない。そこで最初のハート描画時にここで 1 回だけ取得する。
- * 401 は「未ログイン」とみなし、以降の押下を GitHub ログインへの誘導に切り替える。
+ * 埋め込めない。お気に入りの全件取得は PostgREST の max_rows で黙って切り詰められるため、
+ * 描画されたハートの分だけを取得する (Issue #379)。
+ * 同時に描画された分は microtask でまとめ、カードの枚数だけリクエストが飛ぶのを防ぐ。
  */
-function ensureLoaded(): void {
-  if (loadStarted || typeof window === 'undefined') return;
-  loadStarted = true;
+function requestStatus(lgtmImageId: string): void {
+  if (unauthorized || requestedIds.has(lgtmImageId) || state.pendingIds.has(lgtmImageId)) return;
+  requestedIds.add(lgtmImageId);
 
-  (async () => {
-    try {
-      const res = await fetch('/api/favorites/ids', { cache: 'no-store' });
-      // 401 = 未ログイン。エラー表示はせず、ハートは輪郭のままにする
-      if (!res.ok) {
-        await discardBody(res);
-        return;
-      }
-      const json = favoriteImageIdsResponseSchema.parse(await res.json());
-      setState({ favoritedIds: new Set(json.lgtmImageIds), signedIn: true });
-    } catch {
-      // 取得失敗時もハートは輪郭のまま。押下時に改めて API がエラーを返す
-    } finally {
-      // 成否によらず必ず解除する。ここを通さないとボタンが永久に disabled のままになる
-      setState({ authResolved: true });
+  if (queuedIds.size === 0) queueMicrotask(flushQueue);
+  queuedIds.add(lgtmImageId);
+}
+
+function flushQueue(): void {
+  const ids = [...queuedIds];
+  queuedIds.clear();
+  for (let i = 0; i < ids.length; i += FAVORITE_IDS_MAX) {
+    void loadStatus(ids.slice(i, i + FAVORITE_IDS_MAX));
+  }
+}
+
+/** 401 は「未ログイン」とみなし、以降の押下を GitHub ログインへの誘導に切り替える */
+async function loadStatus(ids: string[]): Promise<void> {
+  // 確定前に押すと、登録済みの画像を未登録と誤認して操作してしまうため止めておく
+  setState({ pendingIds: withIds(state.pendingIds, ids, true) });
+
+  try {
+    const res = await fetch(`/api/favorites/ids?imageIds=${ids.join(',')}`, { cache: 'no-store' });
+    // 401 = 未ログイン。エラー表示はせず、ハートは輪郭のままにする
+    if (res.status === 401) unauthorized = true;
+    if (!res.ok) {
+      await discardBody(res);
+      throw new Error(`status ${res.status}`);
     }
-  })();
+    const json = favoriteImageIdsResponseSchema.parse(await res.json());
+    setState({
+      favoritedIds: withIds(state.favoritedIds, json.lgtmImageIds, true),
+      signedIn: true,
+    });
+  } catch {
+    // 取得失敗時もハートは輪郭のまま。押下時に改めて API がエラーを返す。
+    // 次に描画されたときに問い合わせ直せるよう、問い合わせ済みの記録だけ消す
+    for (const id of ids) requestedIds.delete(id);
+  } finally {
+    // 成否によらず必ず解除する。ここを通さないとボタンが永久に disabled のままになる
+    setState({ pendingIds: withIds(state.pendingIds, ids, false), authResolved: true });
+  }
 }
 
 function showToast(message: string): void {
@@ -169,8 +206,6 @@ export function toggleFavorite(lgtmImageId: string): void {
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
-  // 最初のハートが描画された時点で取得を開始する
-  ensureLoaded();
   return () => {
     listeners.delete(listener);
   };
@@ -185,7 +220,15 @@ function getServerSnapshot(): FavoriteState {
   return INITIAL_STATE;
 }
 
-export function useFavoriteState(): FavoriteState {
+/**
+ * お気に入り状態を購読する。`lgtmImageId` を渡すと、その画像の登録状態を問い合わせる
+ * (トーストのように状態を購読するだけなら省略する)。
+ */
+export function useFavoriteState(lgtmImageId?: string): FavoriteState {
+  useEffect(() => {
+    if (lgtmImageId !== undefined) requestStatus(lgtmImageId);
+  }, [lgtmImageId]);
+
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 }
 
@@ -196,6 +239,8 @@ export function resetFavoriteStoreForTest(): void {
     toastTimerId = null;
   }
   state = INITIAL_STATE;
-  loadStarted = false;
+  requestedIds.clear();
+  queuedIds.clear();
+  unauthorized = false;
   listeners.clear();
 }

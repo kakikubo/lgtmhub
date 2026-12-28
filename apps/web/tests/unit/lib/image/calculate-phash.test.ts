@@ -4,7 +4,6 @@ import {
   calculatePHash,
   DUPLICATE_THRESHOLD,
   hammingDistance,
-  isDuplicate,
   PHASH_LENGTH,
 } from '@/src/lib/image/calculate-phash';
 
@@ -53,19 +52,5 @@ describe('hammingDistance', () => {
 
   it('長さが一致しない場合は throw する', () => {
     expect(() => hammingDistance('1010', '101')).toThrow('長さ');
-  });
-});
-
-describe('isDuplicate', () => {
-  it('閾値以下なら重複扱い', () => {
-    const base = '0'.repeat(1024);
-    const diff = '1'.repeat(DUPLICATE_THRESHOLD) + '0'.repeat(1024 - DUPLICATE_THRESHOLD);
-    expect(isDuplicate(base, diff)).toBe(true);
-  });
-
-  it('閾値を超えると重複扱いにしない', () => {
-    const base = '0'.repeat(1024);
-    const diff = '1'.repeat(DUPLICATE_THRESHOLD + 1) + '0'.repeat(1024 - DUPLICATE_THRESHOLD - 1);
-    expect(isDuplicate(base, diff)).toBe(false);
   });
 });

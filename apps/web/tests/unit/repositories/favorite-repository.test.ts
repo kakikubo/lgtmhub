@@ -110,10 +110,11 @@ function createSelectIdsStub(result: {
   data: { lgtm_image_id: string }[] | null;
   error: PostgrestErrorLike | null;
 }) {
-  const eq = vi.fn().mockResolvedValue(result);
+  const inFn = vi.fn().mockResolvedValue(result);
+  const eq = vi.fn().mockReturnValue({ in: inFn });
   const select = vi.fn().mockReturnValue({ eq });
   const from = vi.fn().mockReturnValue({ select });
-  return { supabase: { from } as unknown as SupabaseClient<Database>, eq };
+  return { supabase: { from } as unknown as SupabaseClient<Database>, eq, inFn };
 }
 
 describe('FavoriteRepository.create', () => {
@@ -311,28 +312,37 @@ describe('FavoriteRepository.listWithImages', () => {
 });
 
 describe('FavoriteRepository.listImageIds', () => {
-  it('自分のお気に入り画像 ID を返す', async () => {
-    const { supabase, eq } = createSelectIdsStub({
+  it('指定した画像のうち自分のお気に入り画像 ID を返す', async () => {
+    const { supabase, eq, inFn } = createSelectIdsStub({
       data: [{ lgtm_image_id: 'a' }, { lgtm_image_id: 'b' }],
       error: null,
     });
     const repo = new FavoriteRepository(supabase);
 
-    await expect(repo.listImageIds(USER_ID)).resolves.toEqual(['a', 'b']);
+    await expect(repo.listImageIds(USER_ID, ['a', 'b', 'c'])).resolves.toEqual(['a', 'b']);
     expect(eq).toHaveBeenCalledWith('user_id', USER_ID);
+    expect(inFn).toHaveBeenCalledWith('lgtm_image_id', ['a', 'b', 'c']);
+  });
+
+  it('画像 ID が空なら Supabase を呼ばず空配列を返す', async () => {
+    const { supabase, eq } = createSelectIdsStub({ data: [], error: null });
+    const repo = new FavoriteRepository(supabase);
+
+    await expect(repo.listImageIds(USER_ID, [])).resolves.toEqual([]);
+    expect(eq).not.toHaveBeenCalled();
   });
 
   it('data が null なら空配列を返す', async () => {
     const { supabase } = createSelectIdsStub({ data: null, error: null });
     const repo = new FavoriteRepository(supabase);
 
-    await expect(repo.listImageIds(USER_ID)).resolves.toEqual([]);
+    await expect(repo.listImageIds(USER_ID, ['a', 'b', 'c'])).resolves.toEqual([]);
   });
 
   it('error が返れば DatabaseError', async () => {
     const { supabase } = createSelectIdsStub({ data: null, error: { message: 'boom' } });
     const repo = new FavoriteRepository(supabase);
 
-    await expect(repo.listImageIds(USER_ID)).rejects.toBeInstanceOf(DatabaseError);
+    await expect(repo.listImageIds(USER_ID, ['a', 'b', 'c'])).rejects.toBeInstanceOf(DatabaseError);
   });
 });

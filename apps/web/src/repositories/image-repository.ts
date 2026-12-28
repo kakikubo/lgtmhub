@@ -6,9 +6,14 @@ import type { ImageStatus, LgtmImage } from '@/src/types/image';
 
 type LgtmImageRow = Database['public']['Tables']['lgtm_images']['Row'];
 
-export interface ActivePHashEntry {
-  id: string;
+// supabase/config.toml の max_rows と同じ値。これより大きくしても 1 回で返る行数は増えない。
+const ACTIVE_IDS_PAGE_SIZE = 1000;
+
+export interface FindSimilarOptions {
   pHash: string;
+  maxDistance: number;
+  /** 再生成時に自分自身を重複とみなさないための除外 ID */
+  excludeId?: string;
 }
 
 export interface ListImagesOptions {
@@ -58,62 +63,58 @@ export class ImageRepository {
   }
 
   /**
-   * 重複検出用に閲覧可能な (status='active') 画像の pHash を一括取得する。
-   * 件数増加時 (10 万件超) は pgvector への移行を検討する (architecture.md 参照)。
+   * 閲覧可能な (status='active') 画像のうち、pHash のハミング距離が `maxDistance` 以下で
+   * 最も近い 1 件の id を返す。該当が無ければ `null`。
+   *
+   * 全件の pHash を取得してアプリで比較すると PostgREST の max_rows で黙って切り詰められ、
+   * 1001 件目以降との重複を見逃すため、判定を DB 側の RPC で行う (Issue #379)。
    */
-  async listActivePHashes(): Promise<ActivePHashEntry[]> {
-    const { data, error } = await this.supabase
-      .from('lgtm_images')
-      .select('id, p_hash')
-      .eq('status', 'active');
+  async findSimilarActiveId(options: FindSimilarOptions): Promise<string | null> {
+    const { data, error } = await this.supabase.rpc('find_similar_lgtm_image', {
+      p_p_hash: options.pHash,
+      p_max_distance: options.maxDistance,
+      p_exclude_id: options.excludeId,
+    });
 
     if (error) throw new DatabaseError(error.message);
-    return (data ?? []).map((row) => ({ id: row.id, pHash: row.p_hash }));
+    return data ?? null;
   }
 
   /**
-   * 管理者による再生成時の重複検出用に、指定 id を除外した閲覧可能画像の pHash 一覧を返す。
-   * 自レコード ID を除外することで「同一 URL を再取得しても自己衝突しない」を実現する。
-   */
-  async listActivePHashesExcept(excludeId: string): Promise<ActivePHashEntry[]> {
-    const { data, error } = await this.supabase
-      .from('lgtm_images')
-      .select('id, p_hash')
-      .eq('status', 'active')
-      .neq('id', excludeId);
-
-    if (error) throw new DatabaseError(error.message);
-    return (data ?? []).map((row) => ({ id: row.id, pHash: row.p_hash }));
-  }
-
-  /**
-   * ランダム抽出の母集合用に、閲覧可能な (status='active') 画像の id を全件取得する。
-   * 本体カラムを引かないため `listActivePHashes()` (id + p_hash 全件) より遥かに軽量。
-   * 件数が 10 万件超に達したら RPC / pgvector 化を検討する (architecture.md と同基準)。
+   * 閲覧可能な (status='active') 画像の id を全件取得する (sitemap 用)。
+   *
+   * 1 回の応答は PostgREST の max_rows で黙って切り詰められるため、id の keyset で
+   * 空ページになるまで読む。「件数がページサイズ未満なら終わり」としないのは、
+   * max_rows がページサイズより小さい環境で途中終了しないため (Issue #379)。
    */
   async listActiveIds(): Promise<string[]> {
-    const { data, error } = await this.supabase
-      .from('lgtm_images')
-      .select('id')
-      .eq('status', 'active');
+    const ids: string[] = [];
+    let lastId: string | undefined;
 
-    if (error) throw new DatabaseError(error.message);
-    return (data ?? []).map((row) => row.id);
+    while (true) {
+      let query = this.supabase
+        .from('lgtm_images')
+        .select('id')
+        .eq('status', 'active')
+        .order('id', { ascending: true })
+        .limit(ACTIVE_IDS_PAGE_SIZE);
+      if (lastId !== undefined) query = query.gt('id', lastId);
+
+      const { data, error } = await query;
+      if (error) throw new DatabaseError(error.message);
+
+      lastId = data?.at(-1)?.id;
+      if (!data || lastId === undefined) return ids;
+      ids.push(...data.map((row) => row.id));
+    }
   }
 
   /**
-   * 指定 id 群のうち閲覧可能な (status='active') 画像を取得する。
-   * `.in` の返却順は不定なため、表示順は呼び出し元 (Service) で整列する。
-   * ids が空のときは Supabase を呼ばず空配列を返す (空配列ガード)。
+   * 閲覧可能な (status='active') 画像全体から、ランダムに最大 `limit` 件をランダム順で返す。
+   * 抽出は DB 側の RPC で行い、件数が max_rows を超えても母集団が偏らない (Issue #379)。
    */
-  async findManyActiveByIds(ids: string[]): Promise<LgtmImage[]> {
-    if (ids.length === 0) return [];
-
-    const { data, error } = await this.supabase
-      .from('lgtm_images')
-      .select('*')
-      .eq('status', 'active')
-      .in('id', ids);
+  async listRandomActive(limit: number): Promise<LgtmImage[]> {
+    const { data, error } = await this.supabase.rpc('list_random_lgtm_images', { p_limit: limit });
 
     if (error) throw new DatabaseError(error.message);
     return (data ?? []).map(toLgtmImage);

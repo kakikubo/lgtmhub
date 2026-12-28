@@ -55,7 +55,10 @@ async function setupResolved(idsResponse: Response, imageIds: string[] = [IMAGE_
   fetchMock.mockResolvedValueOnce(idsResponse);
   renderFavoriteUi(imageIds);
   await waitFor(() => {
-    expect(fetchMock).toHaveBeenCalledWith('/api/favorites/ids', expect.anything());
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/favorites/ids?imageIds=${imageIds.join(',')}`,
+      expect.anything(),
+    );
   });
   // 初期取得後の state 反映を確定させる
   await act(async () => {});
@@ -94,11 +97,69 @@ describe('お気に入りストアの初期取得', () => {
     expect(cancel).toHaveBeenCalledTimes(1);
   });
 
-  it('ids の取得はハートが何個あっても 1 回だけ', async () => {
+  it('同時に描画されたハートはまとめて 1 回で問い合わせる', async () => {
     await setupResolved(jsonResponse(200, { lgtmImageIds: [] }), ['a', 'b', 'c']);
 
-    const idsCalls = fetchMock.mock.calls.filter((call) => call[0] === '/api/favorites/ids');
-    expect(idsCalls).toHaveLength(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('50 件を超える分は分割して問い合わせる', async () => {
+    fetchMock.mockImplementation(async () =>
+      jsonResponse(200, { lgtmImageIds: ['img-0', 'img-50'] }),
+    );
+    renderFavoriteUi(Array.from({ length: 51 }, (_, i) => `img-${i}`));
+    await act(async () => {});
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const buttons = screen.getAllByTestId('favorite-button');
+    expect(buttons[0]).toHaveAttribute('data-favorite-state', 'on');
+    expect(buttons[50]).toHaveAttribute('data-favorite-state', 'on');
+  });
+
+  // Issue #379: 「もっと読み込む」「ランダム表示」で後から増えたカードも状態を取得する
+  it('後から描画された画像だけを追加で問い合わせ、確定するまで操作不能にする', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, { lgtmImageIds: ['a'] }));
+    const { rerender } = render(<FavoriteButton lgtmImageId="a" />);
+    await act(async () => {});
+
+    let resolveIds: ((res: Response) => void) | undefined;
+    fetchMock.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        resolveIds = resolve;
+      }),
+    );
+    rerender(
+      <>
+        <FavoriteButton lgtmImageId="a" />
+        <FavoriteButton lgtmImageId="b" />
+      </>,
+    );
+    await act(async () => {});
+
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/favorites/ids?imageIds=b', expect.anything());
+    const [buttonA, buttonB] = screen.getAllByTestId('favorite-button');
+    expect(buttonA).not.toBeDisabled();
+    expect(buttonB).toBeDisabled();
+
+    await act(async () => {
+      resolveIds?.(jsonResponse(200, { lgtmImageIds: ['b'] }));
+    });
+
+    expect(buttonA).toHaveAttribute('data-favorite-state', 'on');
+    expect(buttonB).toHaveAttribute('data-favorite-state', 'on');
+    expect(buttonB).not.toBeDisabled();
+  });
+
+  it('未ログインと分かった後は追加で問い合わせない', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(401, { error: '認証が必要です' }));
+    const { rerender } = render(<FavoriteButton key="a" lgtmImageId="a" />);
+    await act(async () => {});
+
+    rerender(<FavoriteButton key="b" lgtmImageId="b" />);
+    await act(async () => {});
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('favorite-button')).not.toBeDisabled();
   });
 });
 

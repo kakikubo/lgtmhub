@@ -18,7 +18,6 @@ import type { LgtmImage } from '@/src/types/image';
 const safeFetch = vi.fn();
 const validateImage = vi.fn();
 const calculatePHash = vi.fn();
-const isDuplicate = vi.fn();
 const composeLgtmImage = vi.fn();
 const blobPut = vi.fn();
 const blobDel = vi.fn();
@@ -37,8 +36,6 @@ vi.mock('@/src/lib/image/validate-image', () => ({
 
 vi.mock('@/src/lib/image/calculate-phash', () => ({
   calculatePHash: (...args: unknown[]) => calculatePHash(...args),
-  isDuplicate: (...args: unknown[]) => isDuplicate(...args),
-  hammingDistance: () => 0,
   DUPLICATE_THRESHOLD: 10,
   PHASH_LENGTH: 1024,
 }));
@@ -58,7 +55,6 @@ beforeEach(() => {
   safeFetch.mockReset();
   validateImage.mockReset();
   calculatePHash.mockReset();
-  isDuplicate.mockReset();
   composeLgtmImage.mockReset();
   blobPut.mockReset();
   blobDel.mockReset();
@@ -71,14 +67,13 @@ afterEach(() => {
 interface Mocks {
   imageRepo: {
     create: ReturnType<typeof vi.fn>;
-    listActivePHashes: ReturnType<typeof vi.fn>;
-    listActivePHashesExcept: ReturnType<typeof vi.fn>;
+    findSimilarActiveId: ReturnType<typeof vi.fn>;
     updateAfterRegenerate: ReturnType<typeof vi.fn>;
     list: ReturnType<typeof vi.fn>;
     findActiveById: ReturnType<typeof vi.fn>;
     softDelete: ReturnType<typeof vi.fn>;
     listActiveIds: ReturnType<typeof vi.fn>;
-    findManyActiveByIds: ReturnType<typeof vi.fn>;
+    listRandomActive: ReturnType<typeof vi.fn>;
   };
   countRepo: {
     increment: ReturnType<typeof vi.fn>;
@@ -95,14 +90,13 @@ function buildMocks(): Mocks {
   return {
     imageRepo: {
       create: vi.fn(),
-      listActivePHashes: vi.fn().mockResolvedValue([]),
-      listActivePHashesExcept: vi.fn().mockResolvedValue([]),
+      findSimilarActiveId: vi.fn().mockResolvedValue(null),
       updateAfterRegenerate: vi.fn(),
       list: vi.fn().mockResolvedValue([]),
       findActiveById: vi.fn(),
       softDelete: vi.fn(),
       listActiveIds: vi.fn().mockResolvedValue([]),
-      findManyActiveByIds: vi.fn().mockResolvedValue([]),
+      listRandomActive: vi.fn().mockResolvedValue([]),
     },
     countRepo: {
       increment: vi.fn().mockResolvedValue(1),
@@ -153,7 +147,6 @@ function setupHappyPathMocks(): void {
   safeFetch.mockResolvedValue({ buffer: Buffer.from('img'), contentType: 'image/jpeg' });
   validateImage.mockResolvedValue({ format: 'jpeg', width: 800, height: 600, pages: 1 });
   calculatePHash.mockResolvedValue('b'.repeat(1024));
-  isDuplicate.mockReturnValue(false);
   composeLgtmImage.mockResolvedValue({
     buffer: Buffer.from('webp'),
     width: 400,
@@ -180,14 +173,11 @@ describe('ImageService.createImage', () => {
 
   it('既存画像と pHash が重複したら DuplicateImageError を throw し、枠を戻して Blob は作らない', async () => {
     const mocks = buildMocks();
-    mocks.imageRepo.listActivePHashes.mockResolvedValue([
-      { id: 'existing-1', pHash: 'a'.repeat(1024) },
-    ]);
+    mocks.imageRepo.findSimilarActiveId.mockResolvedValue('existing-1');
 
     safeFetch.mockResolvedValue({ buffer: Buffer.from('img'), contentType: 'image/jpeg' });
     validateImage.mockResolvedValue({ format: 'jpeg', width: 800, height: 600, pages: 1 });
     calculatePHash.mockResolvedValue('a'.repeat(1024));
-    isDuplicate.mockReturnValueOnce(true);
 
     const service = await buildService(mocks);
 
@@ -195,7 +185,11 @@ describe('ImageService.createImage', () => {
     await expect(promise).rejects.toBeInstanceOf(DuplicateImageError);
     await expect(promise).rejects.toMatchObject({ existingImageId: 'existing-1' });
 
-    expect(isDuplicate).toHaveBeenCalledTimes(1);
+    expect(mocks.imageRepo.findSimilarActiveId).toHaveBeenCalledWith({
+      pHash: 'a'.repeat(1024),
+      maxDistance: 10,
+      excludeId: undefined,
+    });
     expect(mocks.countRepo.increment).toHaveBeenCalledWith('user-1', '2026-05-04', 10);
     expect(mocks.countRepo.release).toHaveBeenCalledWith('user-1', '2026-05-04');
     expect(mocks.blob.put).not.toHaveBeenCalled();
@@ -407,86 +401,35 @@ describe('ImageService.listActiveImageIds', () => {
 });
 
 describe('ImageService.listRandomImages', () => {
-  it('active が 0 件なら findManyActiveByIds を呼ばず空配列を返す', async () => {
-    const mocks = buildMocks();
-    mocks.imageRepo.listActiveIds.mockResolvedValue([]);
+  it('active が 0 件なら空配列を返す', async () => {
+    const service = await buildService(buildMocks());
 
-    const service = await buildService(mocks);
-    const result = await service.listRandomImages();
-
-    expect(result).toEqual({ images: [] });
-    expect(mocks.imageRepo.findManyActiveByIds).not.toHaveBeenCalled();
+    await expect(service.listRandomImages()).resolves.toEqual({ images: [] });
   });
 
-  it('limit 未指定なら LIST_IMAGES_DEFAULT_LIMIT 件に切り詰めて取得する', async () => {
+  it('limit 未指定なら LIST_IMAGES_DEFAULT_LIMIT 件、指定時はその件数を要求する', async () => {
     const mocks = buildMocks();
-    const ids = Array.from({ length: 30 }, (_, i) => `id-${i}`);
-    mocks.imageRepo.listActiveIds.mockResolvedValue(ids);
-    mocks.imageRepo.findManyActiveByIds.mockResolvedValue([]);
-
     const service = await buildService(mocks);
+
     await service.listRandomImages();
-
-    const sampled = mocks.imageRepo.findManyActiveByIds.mock.calls[0]?.[0] as string[];
-    expect(sampled).toHaveLength(LIST_IMAGES_DEFAULT_LIMIT);
-    // 抽出は母集団 (全 active id) の部分集合であること
-    expect(sampled.every((id) => ids.includes(id))).toBe(true);
-    expect(new Set(sampled).size).toBe(LIST_IMAGES_DEFAULT_LIMIT);
-  });
-
-  it('総件数が limit 以下なら全件を返す', async () => {
-    const mocks = buildMocks();
-    mocks.imageRepo.listActiveIds.mockResolvedValue(['a', 'b']);
-    mocks.imageRepo.findManyActiveByIds.mockImplementation(async (ids: string[]) =>
-      ids.map((id) => buildImage({ id })),
-    );
-
-    const service = await buildService(mocks);
-    const result = await service.listRandomImages();
-
-    expect(result.images).toHaveLength(2);
-    expect(result.images.map((i) => i.id).sort()).toEqual(['a', 'b']);
-  });
-
-  it('明示 limit で抽出件数を絞れる', async () => {
-    const mocks = buildMocks();
-    mocks.imageRepo.listActiveIds.mockResolvedValue(['a', 'b', 'c', 'd', 'e']);
-    mocks.imageRepo.findManyActiveByIds.mockResolvedValue([]);
-
-    const service = await buildService(mocks);
     await service.listRandomImages(2);
 
-    const sampled = mocks.imageRepo.findManyActiveByIds.mock.calls[0]?.[0] as string[];
-    expect(sampled).toHaveLength(2);
+    expect(mocks.imageRepo.listRandomActive.mock.calls).toEqual([[LIST_IMAGES_DEFAULT_LIMIT], [2]]);
   });
 
-  it('findManyActiveByIds の返却順に依らず、抽出 (シャッフル) 順で整列して返す', async () => {
+  it('Repository が返したランダム順を保ち、PublicLgtmImage に絞り込んで返す', async () => {
     const mocks = buildMocks();
-    mocks.imageRepo.listActiveIds.mockResolvedValue(['a', 'b', 'c']);
-    // 要求した順 (sampled) と逆順で返しても、Service が sampled 順へ再整列する
-    mocks.imageRepo.findManyActiveByIds.mockImplementation(async (ids: string[]) =>
-      [...ids].reverse().map((id) => buildImage({ id })),
-    );
-
-    const service = await buildService(mocks);
-    const result = await service.listRandomImages();
-
-    const sampled = mocks.imageRepo.findManyActiveByIds.mock.calls[0]?.[0] as string[];
-    expect(result.images.map((i) => i.id)).toEqual(sampled);
-  });
-
-  it('PublicLgtmImage に絞り込んで返す (pHash 等の内部フィールドを含まない)', async () => {
-    const mocks = buildMocks();
-    mocks.imageRepo.listActiveIds.mockResolvedValue(['a']);
-    mocks.imageRepo.findManyActiveByIds.mockResolvedValue([
-      buildImage({ id: 'a', width: 320, height: 240 }),
+    mocks.imageRepo.listRandomActive.mockResolvedValue([
+      buildImage({ id: 'b', width: 320, height: 240 }),
+      buildImage({ id: 'a' }),
     ]);
 
     const service = await buildService(mocks);
     const result = await service.listRandomImages();
 
+    expect(result.images.map((i) => i.id)).toEqual(['b', 'a']);
     expect(result.images[0]).toEqual({
-      id: 'a',
+      id: 'b',
       imageUrl: 'https://blob.example/lgtm/x.webp',
       uploaderId: 'user-1',
       width: 320,
@@ -495,18 +438,6 @@ describe('ImageService.listRandomImages', () => {
       createdAt: new Date('2026-05-04T12:00:00.000Z'),
     });
     expect(result).not.toHaveProperty('nextCursor');
-  });
-
-  it('抽出と取得の間に行が消えて一部 id が欠落しても、取得できた分だけ返す', async () => {
-    const mocks = buildMocks();
-    mocks.imageRepo.listActiveIds.mockResolvedValue(['a', 'b']);
-    // b は findManyActiveByIds の時点で active でなくなり返ってこない
-    mocks.imageRepo.findManyActiveByIds.mockResolvedValue([buildImage({ id: 'a' })]);
-
-    const service = await buildService(mocks);
-    const result = await service.listRandomImages();
-
-    expect(result.images.map((i) => i.id)).toEqual(['a']);
   });
 });
 
@@ -745,15 +676,16 @@ describe('ImageService.regenerateImage', () => {
     expect(result.urlChanged).toBe(false);
   });
 
-  it('重複判定は自レコード ID を除外する (listActivePHashesExcept を呼ぶ)', async () => {
+  it('重複判定は自レコード ID を除外する (excludeId を渡す)', async () => {
     const mocks = buildMocks();
     setupRegenerateHappyPath(mocks);
 
     const service = await buildService(mocks);
     await service.regenerateImage('image-1', 'admin-1', undefined);
 
-    expect(mocks.imageRepo.listActivePHashesExcept).toHaveBeenCalledWith('image-1');
-    expect(mocks.imageRepo.listActivePHashes).not.toHaveBeenCalled();
+    expect(mocks.imageRepo.findSimilarActiveId).toHaveBeenCalledWith(
+      expect.objectContaining({ excludeId: 'image-1' }),
+    );
   });
 
   it('日次アップロードカウントは加算しない (既存の作り直しのため)', async () => {
@@ -770,11 +702,8 @@ describe('ImageService.regenerateImage', () => {
   it('別の active 画像と pHash が重複したら DuplicateImageError を throw し、Blob put / DB update は呼ばれない', async () => {
     const mocks = buildMocks();
     setupRegenerateHappyPath(mocks);
-    mocks.imageRepo.listActivePHashesExcept.mockResolvedValue([
-      { id: 'other-1', pHash: 'a'.repeat(1024) },
-    ]);
+    mocks.imageRepo.findSimilarActiveId.mockResolvedValue('other-1');
     calculatePHash.mockResolvedValue('a'.repeat(1024));
-    isDuplicate.mockReturnValueOnce(true);
 
     const service = await buildService(mocks);
     await expect(service.regenerateImage('image-1', 'admin-1', undefined)).rejects.toBeInstanceOf(

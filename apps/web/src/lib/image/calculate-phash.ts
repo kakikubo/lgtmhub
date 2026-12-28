@@ -1,6 +1,7 @@
 import sharp from 'sharp';
 
 export const PHASH_LENGTH = 32 * 32;
+// これ以下のハミング距離を重複とみなす。判定は DB の find_similar_lgtm_image が行う
 export const DUPLICATE_THRESHOLD = 10;
 
 export async function calculatePHash(buffer: Buffer): Promise<string> {
@@ -24,8 +25,4 @@ export function hammingDistance(a: string, b: string): number {
     if (a[i] !== b[i]) diff++;
   }
   return diff;
-}
-
-export function isDuplicate(a: string, b: string): boolean {
-  return hammingDistance(a, b) <= DUPLICATE_THRESHOLD;
 }
